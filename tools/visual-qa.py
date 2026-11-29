@@ -197,6 +197,29 @@ def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) ->
     page.click("#btn-wait")
 
 
+def zero_turn_snapshot(page: Page) -> dict[str, object]:
+    """Capture real 0-turn invariants (guard/riposte flags, player pos/hp, and alive room entities' pos/hp)."""
+    return page.evaluate(
+        """() => {
+            const st = window.__veil.state;
+            const roomId = st.currentRoomId;
+            const entities = st.entities
+                .filter((e) => e.roomId === roomId && e.hp > 0)
+                .map((e) => ({ id: e.id, x: e.position.x, y: e.position.y, hp: e.hp }))
+                .sort((a, b) => a.id.localeCompare(b.id));
+            return {
+                roomId,
+                playerX: st.player.position.x,
+                playerY: st.player.position.y,
+                playerHp: st.player.hp,
+                isGuardingFromWait: Boolean(st.isGuardingFromWait),
+                isRiposteReady: Boolean(st.isRiposteReady),
+                entities,
+            };
+        }"""
+    )
+
+
 def wait_for_hook(page: Page) -> None:
     page.wait_for_function("() => typeof window.__veil?.tileCenter === 'function'", timeout=10000)
 
@@ -410,9 +433,9 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert_no_horizontal_overflow(page, "inner-court-escorted-desktop")
 
             # Verify locked West gate (0,3) while ESCORTED does not consume a turn
-            turns_before_gate = page.evaluate("() => window.__veil.state.turnCount")
+            snap_before_gate = zero_turn_snapshot(page)
             page.keyboard.press("ArrowLeft")
-            assert page.evaluate("() => window.__veil.state.turnCount") == turns_before_gate
+            assert zero_turn_snapshot(page) == snap_before_gate
             assert (
                 "Cổng sắt phía sau đã đóng chốt trong thời gian mở phiên thẩm vấn Pháp Đình."
                 in page.locator("#combat-log").inner_text()
@@ -448,9 +471,9 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert_no_horizontal_overflow(page, "market-street-hub-desktop")
 
             # Verify West gate (0,3) TRIBUNAL_CONCLUDED lock does not consume a turn
-            turns_before_west_hub = page.evaluate("() => window.__veil.state.turnCount")
+            snap_before_west_hub = zero_turn_snapshot(page)
             page.keyboard.press("ArrowLeft")
-            assert page.evaluate("() => window.__veil.state.turnCount") == turns_before_west_hub
+            assert zero_turn_snapshot(page) == snap_before_west_hub
             assert (
                 "Cổng Tiền Sảnh Pháp Đình đã đóng chốt sau khi tuyên án — không được tự ý quay lại."
                 in page.locator("#combat-log").inner_text()
@@ -459,9 +482,9 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             # Walk East to (6,3) and bump East expedition gate (7,3) before briefing -> EXPEDITION_UNBRIEFED (no turn lost)
             for _ in range(5):
                 page.keyboard.press("ArrowRight")
-            turns_before_east_hub = page.evaluate("() => window.__veil.state.turnCount")
+            snap_before_east_hub = zero_turn_snapshot(page)
             page.keyboard.press("ArrowRight")
-            assert page.evaluate("() => window.__veil.state.turnCount") == turns_before_east_hub
+            assert zero_turn_snapshot(page) == snap_before_east_hub
             assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_market_street"
             assert (
                 "Chưa nhận ủy thác hay lệnh di chuyển ngoài thành"
@@ -495,6 +518,7 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
 
             page.click("#btn-hub-close")
             page.wait_for_function("() => window.__veil.scene === 'play'")
+            page.wait_for_function("() => window.scrollY <= 1", timeout=5000)
             assert page.locator("#hub-service-panel").is_hidden()
             assert page.locator("#dpad-panel").is_visible()
 
@@ -504,6 +528,7 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page.wait_for_function(
                 "() => window.__veil.scene === 'play' && window.__veil.state.currentRoomId === 'room_abandoned_border'"
             )
+            page.wait_for_function("() => window.scrollY <= 1", timeout=5000)
             assert page.locator("#room-name").inner_text().strip() == "Biên Trấn Bỏ Hoang"
             assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.5 · 10×10", (
                 f"Expected 'v0.5 · 10×10', got '{page.locator('#gameplay-view .phase-tag').inner_text().strip()}'"
@@ -535,10 +560,10 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             # Step to (2,4) and bump border_stele_200 at (3,4) -> 0 turns lost & OBJECT_INSPECTED verbatim in log
             page.keyboard.press("ArrowRight")
             page.wait_for_function("() => window.__veil.state.player.position.x === 2")
-            turns_before_stele = page.evaluate("() => window.__veil.state.turnCount")
+            snap_before_stele = zero_turn_snapshot(page)
             page.keyboard.press("ArrowRight")
-            assert page.evaluate("() => window.__veil.state.turnCount") == turns_before_stele, (
-                "Touching border_stele_200 must consume 0 turns"
+            assert zero_turn_snapshot(page) == snap_before_stele, (
+                "Touching border_stele_200 must consume 0 turns (no entity movement/HP or guard state change)"
             )
             assert "Bia Ghi Án Biên Trấn Cũ:" in page.locator("#combat-log").inner_text(), (
                 "Expected Bia Ghi Án Biên Trấn Cũ inscription in #combat-log"
@@ -753,6 +778,48 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert sec_hud_fits, "#hud-row-secondary clipped pills horizontally on 375x667 with Phản Công +10"
             assert_no_horizontal_overflow(page_se, "riposte-hud-mobile-375")
 
+            # BUG-02 regression: trigger lucidity pulse (+15) -> 30/100 (+15) + Màn Che: Nhiễu while Phản Công +10 is active on 375x667
+            page_se.click("#btn-debug-lucidity")
+            page_se.click("#btn-debug-lucidity")
+            page_se.wait_for_function("() => window.__veil.mode === 'glitch'")
+            worst_case_hud = page_se.evaluate(
+                """() => {
+                    const row = document.querySelector('#hud-row-secondary');
+                    const luc = document.querySelector('#lucidity-hud');
+                    const veil = document.querySelector('#veil-status');
+                    const rip = document.querySelector('#riposte-badge');
+                    return {
+                        rowHeight: row ? row.getBoundingClientRect().height : 0,
+                        rowScrollWidth: row ? row.scrollWidth : 0,
+                        rowClientWidth: row ? row.clientWidth : 0,
+                        riposteText: rip ? (rip.textContent || '').trim() : '',
+                        lucidityText: luc ? (luc.textContent || '').trim() : '',
+                        veilText: veil ? (veil.textContent || '').trim() : '',
+                        veilScrollWidth: veil ? veil.scrollWidth : 0,
+                        veilClientWidth: veil ? veil.clientWidth : 0,
+                    };
+                }"""
+            )
+            assert worst_case_hud["riposteText"] == "Phản Công +10", (
+                f"BUG-02 setup: expected Phản Công +10, got {worst_case_hud}"
+            )
+            assert "(+15)" in worst_case_hud["lucidityText"], (
+                f"BUG-02 setup: expected (+15) pulse in #lucidity-hud, got {worst_case_hud}"
+            )
+            assert worst_case_hud["veilText"] == "Màn Che: Nhiễu", (
+                f"BUG-02 setup: expected 'Màn Che: Nhiễu', got {worst_case_hud}"
+            )
+            assert abs(worst_case_hud["rowHeight"] - hud_h_before) <= 2.0, (
+                f"BUG-02 regression: secondary HUD broke 1-line height on 375x667: {worst_case_hud}"
+            )
+            assert worst_case_hud["rowScrollWidth"] <= worst_case_hud["rowClientWidth"] + 1, (
+                f"BUG-02 regression: #hud-row-secondary overflowed on 375x667: {worst_case_hud}"
+            )
+            assert worst_case_hud["veilScrollWidth"] <= worst_case_hud["veilClientWidth"] + 1, (
+                f"BUG-02 regression: #veil-status text clipped on 375x667: {worst_case_hud}"
+            )
+            assert_no_horizontal_overflow(page_se, "riposte-pulse-glitch-mobile-375")
+
             # Also verify Mobile SE (375x667) #hub-service-panel AND room_abandoned_border (10x10) with 0px overflow & <=1px stele inspect shift
             page_se.click("#btn-header-build")
             page_se.wait_for_function("() => window.__veil.scene === 'build'")
@@ -795,14 +862,16 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page_se.screenshot(path=str(s13), full_page=False)
             shots.append(s13.name)
 
-            # Close Hub menu and walk East gate (7,3) -> room_abandoned_border (v0.5 · 10×10)
+            # Close Hub menu -> BUG-05 smooth scroll back to top -> walk East gate (7,3) -> room_abandoned_border (v0.5 · 10×10)
             page_se.click("#btn-hub-close")
             page_se.wait_for_function("() => window.__veil.scene === 'play'")
+            page_se.wait_for_function("() => window.scrollY <= 1", timeout=5000)
             for key in ("ArrowUp", "ArrowRight", "ArrowRight", "ArrowRight"):
                 page_se.keyboard.press(key)
             page_se.wait_for_function(
                 "() => window.__veil.scene === 'play' && window.__veil.state.currentRoomId === 'room_abandoned_border'"
             )
+            page_se.wait_for_function("() => window.scrollY <= 1", timeout=5000)
             assert page_se.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.5 · 10×10"
             canvas_w_border_se = page_se.evaluate(
                 "() => document.querySelector('#game-canvas').getBoundingClientRect().width"
@@ -884,6 +953,108 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert patrol_hp_after == 15, f"Expected patrol_01 HP 15 after 35 relic damage, got {patrol_hp_after}"
             assert page_m14.evaluate("() => window.__veil.inspectedEntityId") == "patrol_01"
             assert_no_horizontal_overflow(page_m14, "relic-keep-mobile-390")
+
+            # BUG-01 browser regression: carry healing_tonic into Room 2, cross lucidity >= 70 (UNDECIDED),
+            # assert 0 .log-truth & 0 .chip-truth, then choose KEEP and assert 0 '[SỰ THẬT]' in #combat-log
+            page_m14.click("#btn-reset")
+            page_m14.wait_for_function(
+                "() => window.__veil.scene === 'play' && window.__veil.state.currentRoomId === 'room_outpost' && window.__veil.state.lucidity === 0"
+            )
+            # Walk up to patrol_01, defeat it, and pick up healing_tonic
+            for key in ("ArrowRight", "ArrowRight", "ArrowDown", "ArrowRight"):
+                page_m14.keyboard.press(key)
+            for _ in range(12):
+                patrol_alive = page_m14.evaluate(
+                    "() => (window.__veil.state.entities.find(e => e.id === 'patrol_01')?.hp ?? 0) > 0"
+                )
+                if not patrol_alive:
+                    break
+                # Step toward patrol_01 to strike it
+                move_key = page_m14.evaluate(
+                    """() => {
+                        const st = window.__veil.state;
+                        const p = st.player.position;
+                        const t = st.entities.find(e => e.id === 'patrol_01');
+                        if (!t) return null;
+                        if (t.position.x > p.x) return 'ArrowRight';
+                        if (t.position.x < p.x) return 'ArrowLeft';
+                        if (t.position.y > p.y) return 'ArrowDown';
+                        return 'ArrowUp';
+                    }"""
+                )
+                if move_key:
+                    page_m14.keyboard.press(move_key)
+            # Step onto dropped healing_tonic
+            for _ in range(10):
+                if page_m14.evaluate("() => window.__veil.state.inventory.includes('healing_tonic')"):
+                    break
+                move_key = page_m14.evaluate(
+                    """() => {
+                        const st = window.__veil.state;
+                        const p = st.player.position;
+                        const g = st.groundItems.find(i => i.roomId === 'room_outpost' && i.itemId === 'healing_tonic');
+                        if (!g) return null;
+                        if (g.position.x > p.x) return 'ArrowRight';
+                        if (g.position.x < p.x) return 'ArrowLeft';
+                        if (g.position.y > p.y) return 'ArrowDown';
+                        return 'ArrowUp';
+                    }"""
+                )
+                if not move_key:
+                    break
+                page_m14.keyboard.press(move_key)
+            assert page_m14.evaluate("() => window.__veil.state.inventory.includes('healing_tonic')") is True, (
+                "BUG-01 setup: expected healing_tonic in inventory before entering Room 2"
+            )
+            # Raise lucidity to 55..69 (still UNDECIDED) so entering Room 2 ambient pushes >= 70 immediately
+            while page_m14.evaluate("() => window.__veil.state.lucidity < 60"):
+                page_m14.click("#btn-debug-lucidity")
+            # Walk around (5,3) pillar via clear y=4 lane -> (6,4) -> (6,3) -> East door (7,3) -> enter room_depot
+            for _ in range(20):
+                if page_m14.evaluate("() => window.__veil.state.currentRoomId === 'room_depot'"):
+                    break
+                move_key = page_m14.evaluate(
+                    """() => {
+                        const p = window.__veil.state.player.position;
+                        if (p.x < 6) {
+                            if (p.y < 4) return 'ArrowDown';
+                            if (p.y > 4) return 'ArrowUp';
+                            return 'ArrowRight';
+                        }
+                        if (p.y > 3) return 'ArrowUp';
+                        if (p.y < 3) return 'ArrowDown';
+                        return 'ArrowRight';
+                    }"""
+                )
+                page_m14.keyboard.press(move_key)
+            # Ensure filter_choice modal is open at >= 70 UNDECIDED
+            while page_m14.evaluate("() => window.__veil.scene !== 'filter_choice'"):
+                page_m14.click("#btn-debug-lucidity")
+            assert page_m14.locator("#filter-choice-panel").is_visible(), (
+                "BUG-01 check: expected #filter-choice-panel visible in Room 2 at 70-UNDECIDED"
+            )
+            assert page_m14.locator("#combat-log .log-truth").count() == 0, (
+                f"BUG-01 regression: found .log-truth at 70-UNDECIDED: {page_m14.locator('#combat-log').inner_text()}"
+            )
+            assert page_m14.locator("#inventory-list .chip-truth").count() == 0, (
+                "BUG-01 regression: found .chip-truth on inventory items at 70-UNDECIDED"
+            )
+            assert "[SỰ THẬT]" not in page_m14.locator("#combat-log").inner_text(), (
+                f"BUG-01 regression: '[SỰ THẬT]' leaked at 70-UNDECIDED: {page_m14.locator('#combat-log').inner_text()}"
+            )
+
+            # Choose KEEP -> verify zero residual [SỰ THẬT] or .log-truth in #combat-log
+            page_m14.click("#btn-choose-keep")
+            page_m14.wait_for_function("() => window.__veil.scene === 'play'")
+            assert page_m14.locator("#combat-log .log-truth").count() == 0, (
+                "BUG-01 regression: found residual .log-truth in #combat-log after KEEP"
+            )
+            assert "[SỰ THẬT]" not in page_m14.locator("#combat-log").inner_text(), (
+                f"BUG-01 regression: residual '[SỰ THẬT]' stuck in #combat-log after KEEP: {page_m14.locator('#combat-log').inner_text()}"
+            )
+            assert page_m14.locator("#inventory-list .chip-truth").count() == 0, (
+                "BUG-01 regression: found .chip-truth in inventory after KEEP"
+            )
 
             if errors_m14:
                 raise AssertionError(f"Mobile 390x844 browser errors: {errors_m14}")

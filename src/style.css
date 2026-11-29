@@ -590,6 +590,8 @@ body {
 }
 
 .hud-veil {
+  display: inline-block;
+  line-height: 18px;
   min-width: 0;
   flex-shrink: 1;
   overflow: hidden;
@@ -1644,12 +1646,13 @@ body {
   }
 
   .hud-row-secondary[data-riposte='true'] {
-    gap: 3px;
+    gap: 2px;
   }
 
   .hud-row-secondary[data-riposte='true'] .hud-pill {
-    font-size: 0.61rem;
-    padding: 0 4px;
+    font-size: 0.56rem;
+    letter-spacing: -0.03em;
+    padding: 0 3px;
   }
 }
 
@@ -1673,13 +1676,13 @@ body {
   }
 
   .hud-row-secondary[data-riposte='true'] {
-    gap: 3px;
+    gap: 2px;
   }
 
   .hud-row-secondary[data-riposte='true'] .hud-pill {
-    font-size: 0.6rem;
+    font-size: 0.53rem;
     letter-spacing: -0.03em;
-    padding: 0 3.5px;
+    padding: 0 2.5px;
   }
 }
 

@@ -4062,6 +4062,86 @@ const tests: Array<{ name: string; run: () => void }> = [
       assertEqual(unlockedCodex.size, 4, 'all 4 Codex branches unlocked across the 9 builds');
     },
   },
+  {
+    name: 'Hotfix v0.5.2 (BUG-04): KEEP world_relic blocks wasteful activation at full HP in target-free rooms (Hub & stele-only border) without consuming item or turn',
+    run: () => {
+      // 1. Hub room (only Hub NPCs) + KEEP + full HP => blocked, 0 events, item kept, guard/riposte flags untouched
+      const hubEng = new GameEngine('human', 'iron_vanguard');
+      const hubState = hubEng.getState();
+      hubState.filterChoice = 'KEEP';
+      hubState.currentRoomId = 'room_outer_sewer';
+      hubState.player.roomId = 'room_outer_sewer';
+      hubState.player.position = { x: 4, y: 4 };
+      hubState.player.hp = hubState.player.maxHp;
+      hubState.inventory = ['world_relic'];
+      hubState.isGuardingFromWait = true;
+      hubState.isRiposteReady = true;
+
+      const hubEvents = hubEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assertEqual(hubEvents.length, 0, 'BUG-04: KEEP relic in Hub at full HP emits 0 events');
+      assert(hubState.inventory.includes('world_relic'), 'BUG-04: world_relic preserved in Hub at full HP');
+      assertEqual(hubState.isGuardingFromWait, true, 'BUG-04: 0-turn block preserves isGuardingFromWait');
+      assertEqual(hubState.isRiposteReady, true, 'BUG-04: 0-turn block preserves isRiposteReady');
+
+      // 2. Stele-only room_abandoned_border + KEEP + full HP => blocked (border_stele_200 is not a valid combat target)
+      const borderEng = new GameEngine('human', 'brawler');
+      const borderState = borderEng.getState();
+      borderState.filterChoice = 'KEEP';
+      borderState.currentRoomId = 'room_abandoned_border';
+      borderState.player.roomId = 'room_abandoned_border';
+      borderState.player.position = { x: 4, y: 4 };
+      borderState.player.hp = borderState.player.maxHp;
+      borderState.inventory = ['world_relic'];
+      for (const entity of borderState.entities) {
+        if (entity.roomId === 'room_abandoned_border' && !entity.isInteractableObject) {
+          entity.hp = 0;
+        }
+      }
+
+      const borderEvents = borderEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assertEqual(borderEvents.length, 0, 'BUG-04: KEEP relic in stele-only border at full HP emits 0 events');
+      assert(borderState.inventory.includes('world_relic'), 'BUG-04: world_relic preserved in stele-only border');
+
+      // 3. Wounded in Hub + KEEP => STILL allowed (heals +20 HP and consumes relic)
+      hubState.player.hp = hubState.player.maxHp - 15;
+      const woundedHubEvents = hubEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assert(
+        woundedHubEvents.some((e) => e.type === 'RELIC_ACTIVATED' && e.mode === 'KEEP' && e.healAmount === 15),
+        'BUG-04: KEEP relic in Hub still heals when player is wounded',
+      );
+      assert(!hubState.inventory.includes('world_relic'), 'BUG-04: wounded Hub activation consumes world_relic');
+
+      // 4. Full HP in room with valid combat target (room_outpost with alive patrol_01) + KEEP => STILL allowed
+      const combatEng = new GameEngine('human', 'brawler');
+      const combatState = combatEng.getState();
+      combatState.filterChoice = 'KEEP';
+      combatState.player.hp = combatState.player.maxHp;
+      combatState.inventory = ['world_relic'];
+      const combatEvents = combatEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assert(
+        combatEvents.some((e) => e.type === 'RELIC_ACTIVATED' && e.mode === 'KEEP' && e.targetId === 'patrol_01' && e.damage === 35),
+        'BUG-04: KEEP relic at full HP still strikes valid combat target',
+      );
+      assert(!combatState.inventory.includes('world_relic'), 'BUG-04: combat activation consumes world_relic');
+
+      // 5. Full HP in Hub + BREAK => STILL allowed (+5 ATK, +15 Max HP)
+      const breakEng = new GameEngine('human', 'brawler');
+      const breakState = breakEng.getState();
+      breakState.filterChoice = 'BREAK';
+      breakState.currentRoomId = 'room_market_street';
+      breakState.player.roomId = 'room_market_street';
+      breakState.player.position = { x: 4, y: 4 };
+      breakState.player.hp = breakState.player.maxHp;
+      const oldMaxHp = breakState.player.maxHp;
+      breakState.inventory = ['world_relic'];
+      const breakEvents = breakEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assert(
+        breakEvents.some((e) => e.type === 'RELIC_ACTIVATED' && e.mode === 'BREAK'),
+        'BUG-04: BREAK relic at full HP in Hub still activates Clarity buff',
+      );
+      assertEqual(breakState.player.maxHp, oldMaxHp + 15, 'BUG-04: BREAK relic grants +15 Max HP');
+    },
+  },
 ];
 
 for (const test of tests) {
