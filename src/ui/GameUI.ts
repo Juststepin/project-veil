@@ -161,6 +161,7 @@ export class GameUI {
   private wasBossChoiceOpen = false;
   private wasTribunalChoiceOpen = false;
   private wasHubServiceOpen = false;
+  private lastRenderedRoomId: string | null = null;
 
   private manualInspectEntityId: string | null;
   private pinnedCombatEntityId: string | null = null;
@@ -958,6 +959,7 @@ export class GameUI {
     this.wasBossChoiceOpen = false;
     this.wasTribunalChoiceOpen = false;
     this.wasHubServiceOpen = false;
+    this.lastRenderedRoomId = null;
     this.selectedItemId = null;
     this.setGuideOpen(false);
     this.setBuildGuideOpen(false);
@@ -979,6 +981,7 @@ export class GameUI {
     this.wasBossChoiceOpen = false;
     this.wasTribunalChoiceOpen = false;
     this.wasHubServiceOpen = false;
+    this.lastRenderedRoomId = null;
     this.selectedItemId = null;
 
     this.engine.reset();
@@ -1678,13 +1681,20 @@ export class GameUI {
       }
     }
 
+    const closedHubService = this.wasHubServiceOpen && !showHubService;
+    const roomChanged =
+      this.lastRenderedRoomId !== null &&
+      this.lastRenderedRoomId !== state.currentRoomId;
     if (showHubService && !this.wasHubServiceOpen) {
       this.hubServicePanelEl.focus({ preventScroll: true });
       requestAnimationFrame(() => {
         this.scrollElementNearest(this.hubServicePanelEl);
       });
+    } else if ((closedHubService || roomChanged) && (window.scrollY ?? 0) > 0) {
+      window.scrollTo?.({ top: 0, behavior: 'smooth' });
     }
     this.wasHubServiceOpen = showHubService;
+    this.lastRenderedRoomId = state.currentRoomId;
 
     if (packet.ending) {
       const meta = this.storage.loadMeta();

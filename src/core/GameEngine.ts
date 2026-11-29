@@ -1041,15 +1041,18 @@ export class GameEngine {
       return false;
     }
 
-    this.state.inventory.splice(inventoryIndex, 1);
-
     if (this.state.filterChoice === 'KEEP') {
+      const target = this.findNearestRelicTarget(this.state.currentRoomId);
+      if (!target && this.state.player.hp >= this.state.player.maxHp) {
+        return false;
+      }
+
+      this.state.inventory.splice(inventoryIndex, 1);
       const keepHeal = itemConfig.keepHeal ?? 20;
       const oldHp = this.state.player.hp;
       this.state.player.hp = Math.min(this.state.player.maxHp, oldHp + keepHeal);
       const actualHeal = this.state.player.hp - oldHp;
 
-      const target = this.findNearestRelicTarget(this.state.currentRoomId);
       if (!target) {
         events.push({
           type: 'RELIC_ACTIVATED',
@@ -1075,6 +1078,8 @@ export class GameEngine {
       this.applyAttackConsequences(target, events);
       return true;
     }
+
+    this.state.inventory.splice(inventoryIndex, 1);
 
     const modifierId = itemConfig.breakModifierId ?? RELIC_CLARITY_ID;
     const modifier = MODIFIERS[modifierId];

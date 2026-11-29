@@ -1,4 +1,5 @@
 import { GameEngine } from '../src/core/GameEngine';
+import type { GameEvent } from '../src/core/types';
 import {
   GLITCH_DURATION_MS,
   PerceptionService,
@@ -2119,7 +2120,7 @@ const tests: Array<{ name: string; run: () => void }> = [
         'RELIC_SHARD_GLITCHED text verbatim per STYLE_GLOSSARY 8.3',
       );
       assertEqual(shardGlitch.isGlitch, true, 'RELIC_SHARD_GLITCHED isGlitch true');
-      assertEqual(shardGlitch.isWarning, true, 'RELIC_SHARD_GLITCHED isWarning true');
+      assertEqual(shardGlitch.isWarning ?? false, false, 'RELIC_SHARD_GLITCHED omits isWarning so 2.7s glitch animation runs');
       assertEqual(shardGlitch.noPrefix, true, 'RELIC_SHARD_GLITCHED noPrefix true');
 
       // 2. NPC_ATTACKED_NPC dual names across BREAK, KEEP, and 45-glitch
@@ -2483,6 +2484,172 @@ const tests: Array<{ name: string; run: () => void }> = [
           !JSON.stringify(sanctumKeepLogs).includes('Báu Vật'),
         'sanctum_agent_01 KEEP submission logs never leak Thánh Viện or Báu Vật',
       );
+    },
+  },
+  {
+    name: 'Hotfix v0.5.2 (BUG-01): 70-UNDECIDED blocks all [SỰ THẬT] / isTruth leaks on regular items, inspectEntity, and Room 1-3 logs while preserving Rạn vỡ banner',
+    run: () => {
+      // 1. Preserve Rạn vỡ status label and threshold banner at 70-UNDECIDED
+      assertEqual(ps.getVeilStatusLabel(70, 'UNDECIDED'), 'Rạn vỡ', 'BUG-01: keep Rạn vỡ label at 70-UNDECIDED');
+      assert(
+        ps.getStatusBanner(70, 'UNDECIDED').includes('rạn vỡ'),
+        'BUG-01: keep threshold status banner at 70-UNDECIDED',
+      );
+
+      // 2. Regular inventory items at 70-UNDECIDED return isTruth: false, isGlitch: true, illusion name/description
+      const itemsAt70 = ps.getDisplayInventory(
+        ['healing_tonic', 'warm_bread', 'tax_penalty_writ', 'shattered_relic_shard', 'world_relic'],
+        70,
+        'UNDECIDED',
+        'human',
+      );
+      for (const item of itemsAt70) {
+        assertEqual(item.isTruth, false, `BUG-01: ${item.id} must NOT have isTruth: true at 70-UNDECIDED`);
+      }
+      const tonic70 = itemsAt70.find((i) => i.id === 'healing_tonic')!;
+      assertEqual(tonic70.isGlitch, true, 'BUG-01: healing_tonic isGlitch true at 70-UNDECIDED');
+      assertEqual(tonic70.name, tonic70.fakeName, 'BUG-01: healing_tonic displays illusion name at 70-UNDECIDED');
+      assertEqual(tonic70.description, tonic70.fakeDescription, 'BUG-01: healing_tonic displays illusion desc at 70-UNDECIDED');
+      const bread70 = itemsAt70.find((i) => i.id === 'warm_bread')!;
+      assertEqual(bread70.isGlitch, true, 'BUG-01: warm_bread isGlitch true at 70-UNDECIDED');
+      assertEqual(bread70.name, bread70.fakeName, 'BUG-01: warm_bread displays illusion name at 70-UNDECIDED');
+
+      // 3. inspectEntity at 70-UNDECIDED keeps illusion displayName & glitch metadata for regular entities, zero leak for Hub NPCs
+      const engine = new GameEngine('human', 'brawler');
+      const state = engine.getState();
+      state.lucidity = 70;
+      state.filterChoice = 'UNDECIDED';
+
+      const patrolInspect = ps.inspectEntity(state, 'patrol_01')!;
+      assertEqual(patrolInspect.displayName, 'Chiến Binh Vong Cốt', 'BUG-01: patrol_01 keeps illusion displayName at 70-UNDECIDED');
+      assertEqual(patrolInspect.isGlitching, true, 'BUG-01: patrol_01 isGlitching true at 70-UNDECIDED');
+      assertEqual(patrolInspect.glitchTruthName, 'Tuần Vệ Ngoại Vi', 'BUG-01: patrol_01 sets glitchTruthName at 70-UNDECIDED');
+
+      const courierInspect = ps.inspectEntity(state, 'courier_01')!;
+      assertEqual(courierInspect.displayName, 'Thây Ma Tải Xác', 'BUG-01: courier_01 keeps illusion displayName at 70-UNDECIDED');
+      assertEqual(courierInspect.isGlitching, true, 'BUG-01: courier_01 isGlitching true at 70-UNDECIDED');
+
+      const sanctumInspect = ps.inspectEntity(state, 'sanctum_agent_01')!;
+      assertEqual(sanctumInspect.displayName, 'Liên Lạc Viên Kháng Chiến', 'BUG-01: sanctum_agent_01 keeps illusion name at 70-UNDECIDED');
+      assertEqual(sanctumInspect.isGlitching, false, 'BUG-01: sanctum_agent_01 does not expose glitchTruthName at 70-UNDECIDED');
+      assert(!JSON.stringify(sanctumInspect).includes('Thánh Viện'), 'BUG-01: sanctum_agent_01 zero Thánh Viện leak at 70-UNDECIDED');
+
+      // 4. All Room 1-3 & Room 4 events at 70-UNDECIDED emit isTruth: false & isGlitch: true (never hard [SỰ THẬT])
+      const eventsAt70: GameEvent[] = [
+        { type: 'ATTACKED', attackerId: 'player', targetId: 'patrol_01', damage: 20, targetRemainingHp: 20 },
+        { type: 'ENEMY_ATTACKED', attackerId: 'patrol_01', damage: 10, playerRemainingHp: 90 },
+        { type: 'ENTITY_DIED', entityId: 'patrol_01' },
+        { type: 'ITEM_DROPPED', itemId: 'healing_tonic', entityId: 'patrol_01', position: { x: 4, y: 3 } },
+        { type: 'ITEM_PICKED_UP', itemId: 'healing_tonic' },
+        { type: 'ITEM_USED', itemId: 'healing_tonic', healAmount: 30, playerHp: 100 },
+        { type: 'DIALOGUE_SPOKEN', entityId: 'courier_01' },
+        { type: 'AI_FLED', entityId: 'courier_01', from: { x: 4, y: 3 }, to: { x: 5, y: 3 } },
+        { type: 'GUARD_INTERVENED', entityId: 'patrol_02' },
+        { type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_depot', position: { x: 1, y: 3 } },
+        { type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_inner_court', position: { x: 1, y: 3 }, checkpointResolution: 'BREACHED' },
+        { type: 'GATE_LOCKED', roomId: 'room_checkpoint', reason: 'CHECKPOINT_SEALED' },
+        { type: 'CHECKPOINT_BREACHED' },
+      ];
+      const logsAt70 = ps.translateEvents(eventsAt70, 70, 'UNDECIDED', 'human');
+      assertEqual(logsAt70.length, eventsAt70.length, 'BUG-01: all 13 events translated at 70-UNDECIDED');
+      for (const [idx, entry] of logsAt70.entries()) {
+        assertEqual(entry.isTruth, false, `BUG-01: event[${idx}] (${eventsAt70[idx].type}) must NOT emit isTruth: true at 70-UNDECIDED`);
+        assertEqual(entry.isGlitch, true, `BUG-01: event[${idx}] (${eventsAt70[idx].type}) emits isGlitch: true at 70-UNDECIDED`);
+        assert(
+          typeof entry.fakeText === 'string' && entry.fakeText.includes('[KHÔI PHỤC MÀN CHE'),
+          `BUG-01: event[${idx}] (${eventsAt70[idx].type}) has [KHÔI PHỤC MÀN CHE] fallback for KEEP`,
+        );
+      }
+
+      // 5. BREAK still unlocks isTruth: true normally
+      const [breakAttack] = ps.translateEvents(
+        [{ type: 'ATTACKED', attackerId: 'player', targetId: 'patrol_01', damage: 20, targetRemainingHp: 20 }],
+        70,
+        'BREAK',
+        'human',
+      );
+      assertEqual(breakAttack.isTruth, true, 'BUG-01: BREAK still sets isTruth: true');
+    },
+  },
+  {
+    name: 'Hotfix v0.5.2 (BUG-03): RELIC_SHARD_GLITCHED triggers 2-stage 2.7s glitch animation with split trueText and verbatim fakeText',
+    run: () => {
+      const [shardGlitch] = ps.translateEvents(
+        [{ type: 'RELIC_SHARD_GLITCHED', itemId: 'shattered_relic_shard' }],
+        70,
+        'KEEP',
+      );
+      const expectedFlash =
+        "[CẢNH BÁO]: Tín hiệu nhiễu từ Mảnh Đá Tà Khí... '...kẻ dị giới chịu thuật che mắt của Thánh Viện...'";
+      const expectedSettled =
+        "[CẢNH BÁO]: Tín hiệu nhiễu từ Mảnh Đá Tà Khí... '...kẻ dị giới chịu thuật che mắt của Thánh Viện...' [KHÔI PHỤC MÀN CHE]: Vật phẩm tà khí đang gây loạn thị giác — mau đưa về Hầm Trú Ẩn Đội Kháng Chiến!";
+
+      assertEqual(shardGlitch.isGlitch, true, 'BUG-03: isGlitch true');
+      assertEqual(shardGlitch.isWarning ?? false, false, 'BUG-03: isWarning must not be true (prevents bypass of glitch branch)');
+      assertEqual(shardGlitch.isTruth, false, 'BUG-03: isTruth false');
+      assertEqual(shardGlitch.noPrefix, true, 'BUG-03: noPrefix true');
+      assertEqual(shardGlitch.trueText, expectedFlash, 'BUG-03: Stage 1 trueText flashes Thánh Viện interference');
+      assertEqual(shardGlitch.fakeText, expectedSettled, 'BUG-03: Stage 2 fakeText matches STYLE_GLOSSARY 8.3 verbatim');
+      assertEqual(shardGlitch.text, expectedSettled, 'BUG-03: text equals fakeText verbatim');
+      assert(shardGlitch.trueText !== shardGlitch.fakeText, 'BUG-03: trueText differs from fakeText for 2-stage transition');
+    },
+  },
+  {
+    name: 'Hotfix v0.5.2 (BUG-04): buildDisplayPacket disables KEEP world_relic when full HP in target-free room and enables it otherwise',
+    run: () => {
+      const engine = new GameEngine('human', 'brawler');
+      const state = engine.getState();
+      state.filterChoice = 'KEEP';
+      state.lucidity = 70;
+      state.inventory = ['world_relic'];
+
+      // 1. Hub room + full HP => canUse: false, exact actionLabel
+      state.currentRoomId = 'room_outer_sewer';
+      state.player.roomId = 'room_outer_sewer';
+      state.player.hp = state.player.maxHp;
+      const hubFullPacket = ps.buildDisplayPacket(state, []);
+      const hubFullRelic = hubFullPacket.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(hubFullRelic.canUse, false, 'BUG-04: KEEP relic disabled in Hub at full HP');
+      assertEqual(hubFullRelic.actionLabel, 'Không có mục tiêu · HP đã đầy', 'BUG-04: disabled actionLabel verbatim');
+
+      // 2. Stele-only room_abandoned_border + full HP => canUse: false (border_stele_200 ignored as target)
+      state.currentRoomId = 'room_abandoned_border';
+      state.player.roomId = 'room_abandoned_border';
+      for (const e of state.entities) {
+        if (e.roomId === 'room_abandoned_border' && !e.isInteractableObject) {
+          e.hp = 0;
+        }
+      }
+      const steleOnlyPacket = ps.buildDisplayPacket(state, []);
+      const steleOnlyRelic = steleOnlyPacket.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(steleOnlyRelic.canUse, false, 'BUG-04: KEEP relic disabled in stele-only border at full HP');
+      assertEqual(steleOnlyRelic.actionLabel, 'Không có mục tiêu · HP đã đầy', 'BUG-04: stele-only disabled actionLabel');
+
+      // 3. Wounded in Hub => canUse: true
+      state.currentRoomId = 'room_outer_sewer';
+      state.player.roomId = 'room_outer_sewer';
+      state.player.hp = state.player.maxHp - 10;
+      const hubWoundedPacket = ps.buildDisplayPacket(state, []);
+      const hubWoundedRelic = hubWoundedPacket.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(hubWoundedRelic.canUse, true, 'BUG-04: KEEP relic enabled in Hub when wounded');
+      assertEqual(hubWoundedRelic.actionLabel, 'Kích hoạt (35 sát thương & +20 HP · 1 lượt)', 'BUG-04: normal KEEP actionLabel');
+
+      // 4. Full HP in room_outpost with alive patrol_01 => canUse: true
+      state.currentRoomId = 'room_outpost';
+      state.player.roomId = 'room_outpost';
+      state.player.hp = state.player.maxHp;
+      const combatFullPacket = ps.buildDisplayPacket(state, []);
+      const combatFullRelic = combatFullPacket.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(combatFullRelic.canUse, true, 'BUG-04: KEEP relic enabled at full HP when valid target exists');
+
+      // 5. BREAK in Hub at full HP => canUse: true
+      state.filterChoice = 'BREAK';
+      state.currentRoomId = 'room_market_street';
+      state.player.roomId = 'room_market_street';
+      state.player.hp = state.player.maxHp;
+      const breakHubPacket = ps.buildDisplayPacket(state, []);
+      const breakHubRelic = breakHubPacket.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(breakHubRelic.canUse, true, 'BUG-04: BREAK relic stays enabled in Hub at full HP');
     },
   },
 ];

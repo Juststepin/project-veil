@@ -482,12 +482,14 @@ export class PerceptionService {
     }
 
     const mode = getPerceptionMode(state.lucidity, state.filterChoice);
+    const contentMode: PerceptionMode =
+      state.filterChoice === 'UNDECIDED' && mode === 'truth' ? 'glitch' : mode;
     const isInteractableObject = entity.isInteractableObject === true;
-    const isGlitching = mode === 'glitch' && state.filterChoice === 'UNDECIDED';
-    const showTruthName =
+    const isGlitching =
       entity.isHubNpc === true || isInteractableObject
-        ? state.filterChoice === 'BREAK'
-        : mode === 'truth';
+        ? mode === 'glitch' && state.filterChoice === 'UNDECIDED'
+        : contentMode === 'glitch' && state.filterChoice === 'UNDECIDED';
+    const showTruthName = state.filterChoice === 'BREAK';
     const displayName = showTruthName ? meta.truth.name : meta.illusion.name;
     const isPeacefulTalkable = this.isEntityPeacefulTalkable(
       entity,
@@ -849,8 +851,11 @@ export class PerceptionService {
     lucidity: number,
     filterChoice: FilterChoice = 'UNDECIDED',
     selectedRaceId: RaceId = 'human',
+    context?: { hasRelicTargetInRoom?: boolean; isPlayerFullHp?: boolean },
   ): DisplayItem[] {
     const mode = getPerceptionMode(lucidity, filterChoice);
+    const contentMode: PerceptionMode =
+      filterChoice === 'UNDECIDED' && mode === 'truth' ? 'glitch' : mode;
     const raceTrait = RACE_CATALOG[selectedRaceId]?.trait;
     const healBonus = raceTrait?.healBonus ?? 0;
 
@@ -860,7 +865,13 @@ export class PerceptionService {
         if (!item) return null;
 
         if (item.isWorldRelic === true) {
-          return this.buildWorldRelicDisplayItem(itemId, item, mode, filterChoice);
+          return this.buildWorldRelicDisplayItem(
+            itemId,
+            item,
+            mode,
+            filterChoice,
+            context,
+          );
         }
 
         const isHealingItem = item.healAmount !== undefined && item.healAmount > 0;
@@ -879,7 +890,9 @@ export class PerceptionService {
         const trueDescription = `${item.truth.description}${traitHealNote}`;
         const fakeDescription = `${item.illusion.description}${traitHealNote}`;
         const showItemTruth =
-          item.isRelicShard === true ? filterChoice === 'BREAK' : mode === 'truth';
+          item.isRelicShard === true
+            ? filterChoice === 'BREAK'
+            : contentMode === 'truth';
 
         if (showItemTruth) {
           return {
@@ -907,7 +920,10 @@ export class PerceptionService {
           effectiveHealAmount,
           canUse: isHealingItem,
           actionLabel,
-          isGlitch: mode === 'glitch',
+          isGlitch:
+            item.isRelicShard === true
+              ? mode === 'glitch'
+              : contentMode === 'glitch',
           trueName: item.truth.name,
           trueDescription,
           fakeName: item.illusion.name,
@@ -923,6 +939,7 @@ export class PerceptionService {
     item: DualTextItem,
     mode: PerceptionMode,
     filterChoice: FilterChoice,
+    context?: { hasRelicTargetInRoom?: boolean; isPlayerFullHp?: boolean },
   ): DisplayItem {
     if (filterChoice === 'UNDECIDED') {
       const dormantTruth = item.dormant?.truth ?? item.truth;
@@ -946,13 +963,18 @@ export class PerceptionService {
     if (filterChoice === 'KEEP') {
       const keepDamage = item.keepDamage ?? 35;
       const keepHeal = item.keepHeal ?? 20;
+      const isNoOpActivation =
+        context?.hasRelicTargetInRoom === false &&
+        context?.isPlayerFullHp === true;
       return {
         id: itemId,
         name: item.illusion.name,
         description: item.illusion.description,
         isWorldRelic: true,
-        canUse: true,
-        actionLabel: `Kích hoạt (${keepDamage} sát thương & +${keepHeal} HP · 1 lượt)`,
+        canUse: !isNoOpActivation,
+        actionLabel: isNoOpActivation
+          ? 'Không có mục tiêu · HP đã đầy'
+          : `Kích hoạt (${keepDamage} sát thương & +${keepHeal} HP · 1 lượt)`,
         isGlitch: false,
         trueName: item.truth.name,
         trueDescription: item.truth.description,
@@ -1024,11 +1046,20 @@ export class PerceptionService {
     const codexEndingKey = this.getCodexEndingKey(state.endingId, state.filterChoice);
     const riposteBonus =
       CLASS_CATALOG.iron_vanguard?.trait.riposteBonusDamage ?? 10;
+    const hasRelicTargetInRoom = state.entities.some(
+      (entity) =>
+        entity.roomId === state.currentRoomId &&
+        entity.hp > 0 &&
+        entity.isHubNpc !== true &&
+        entity.isInteractableObject !== true,
+    );
+    const isPlayerFullHp = state.player.hp >= state.player.maxHp;
     const inventory = this.getDisplayInventory(
       state.inventory,
       state.lucidity,
       state.filterChoice,
       state.selectedRaceId,
+      { hasRelicTargetInRoom, isPlayerFullHp },
     );
     return {
       mode,
@@ -1074,6 +1105,8 @@ export class PerceptionService {
   ): DisplayLogEntry | DisplayLogEntry[] | null {
     const hubMode: PerceptionMode =
       filterChoice === 'UNDECIDED' && mode === 'truth' ? 'illusion' : mode;
+    const contentMode: PerceptionMode =
+      filterChoice === 'UNDECIDED' && mode === 'truth' ? 'glitch' : mode;
 
     switch (event.type) {
       case 'ROOM_CHANGED': {
@@ -1129,7 +1162,7 @@ export class PerceptionService {
               ? 'Còi báo động vang dội khắp đại sảnh — Thư Lại Pháp Đình lùi gấp về sau cột đá khi Phán Quan Pháp Chế bước ra thi hành án.'
               : 'Giữa đại sảnh đá trang nghiêm, Thư Lại Pháp Đình bình thản lật sổ biên bản bên cạnh Phán Quan Pháp Chế đang chờ thẩm vấn.';
           return buildLogEntry(
-            mode,
+            contentMode,
             truthText,
             'Giữa sảnh đá u tối, Tế Phẩm Xiềng Xích co rúm bên bệ máu trong lúc Đại Tư Tế Vong Cốt giương quyền trượng xương.',
             '[KHÔI PHỤC MÀN CHE: Giữa sảnh đá u tối, Tế Phẩm Xiềng Xích co rúm bên bệ máu trong lúc Đại Tư Tế Vong Cốt giương quyền trượng xương.]',
@@ -1137,7 +1170,7 @@ export class PerceptionService {
         }
 
         return buildLogEntry(
-          mode,
+          contentMode,
           'Phía trước kho quân nhu, Phu Chở Lương run rẩy lùi lại trong lúc Tuần Vệ Bảo Hộ bước lên chắn trước mặt công dân.',
           'Phía trước kho lương, Thây Ma Tải Xác rít lên giữa đống hàng trong lúc Đao Phủ Vong Cốt giơ cao lưỡi rìu.',
           '[KHÔI PHỤC MÀN CHE: Phía trước kho lương, Thây Ma Tải Xác rít lên giữa đống hàng trong lúc Đao Phủ Vong Cốt giơ cao lưỡi rìu.]',
@@ -1208,12 +1241,12 @@ export class PerceptionService {
         }
 
         const entry = buildLogEntry(
-          mode,
+          contentMode,
           'Cổng sắt Nội Thành đang khóa chốt pháp chế — phải trình diện hoặc vượt qua Đội Trưởng Kiểm Soát.',
           '[HỆ THỐNG]: Cổng Sào huyệt Nội thành đang bị phong ấn — hãy tiêu diệt Thống Lĩnh Vong Cốt!',
           '[KHÔI PHỤC MÀN CHE: Cổng Sào huyệt Nội thành đang bị phong ấn — hãy tiêu diệt Thống Lĩnh Vong Cốt!]',
         );
-        if (mode === 'illusion') {
+        if (contentMode === 'illusion') {
           entry.isSystem = true;
         }
         return entry;
@@ -1221,12 +1254,12 @@ export class PerceptionService {
 
       case 'CHECKPOINT_BREACHED': {
         const entry = buildLogEntry(
-          mode,
+          contentMode,
           'Đội Trưởng Kiểm Soát gục ngã — chốt cổng sắt phía Đông bung mở dẫn thẳng vào Tiền Sảnh Nội Thành!',
           '[HỆ THỐNG]: Thống Lĩnh Vong Cốt đã bị thanh tẩy — đường vào Sào huyệt Nội thành đã mở!',
           '[KHÔI PHỤC MÀN CHE: Thống Lĩnh Vong Cốt đã bị thanh tẩy — đường vào Sào huyệt Nội thành đã mở!]',
         );
-        if (mode === 'illusion') {
+        if (contentMode === 'illusion') {
           entry.isSystem = true;
         }
         return entry;
@@ -1287,7 +1320,7 @@ export class PerceptionService {
           if (event.targetId) {
             const target = ENTITY_CATALOG[event.targetId];
             const targetName = target
-              ? mode === 'truth'
+              ? contentMode === 'truth'
                 ? target.truth.name
                 : target.illusion.name
               : event.targetId;
@@ -1329,7 +1362,7 @@ export class PerceptionService {
         const target = ENTITY_CATALOG[event.targetId];
         if (!target) return null;
         const attackEntry = buildLogEntry(
-          mode,
+          contentMode,
           `[Gây ${event.damage} sát thương lên ${target.truth.name}]`,
           `[Gây ${event.damage} sát thương lên ${target.illusion.name}]`,
           `[KHÔI PHỤC MÀN CHE: Gây ${event.damage} sát thương lên ${target.illusion.name}]`,
@@ -1397,7 +1430,7 @@ export class PerceptionService {
           flatReduced && flatReduced > 0 ? ` (-${flatReduced} sát thương)` : '';
 
         const hitEntry = buildLogEntry(
-          mode,
+          contentMode,
           `[${attacker.truth.name} tấn công, gây ${event.damage} sát thương!${undyingNote}]`,
           `[${attacker.illusion.name} tấn công, gây ${event.damage} sát thương!${undyingNote}]`,
           `[KHÔI PHỤC MÀN CHE: ${attacker.illusion.name} gây ${event.damage} sát thương!${undyingNote}]`,
@@ -1424,7 +1457,7 @@ export class PerceptionService {
         const entity = ENTITY_CATALOG[event.entityId];
         if (!entity) return null;
         return buildLogEntry(
-          mode,
+          contentMode,
           `${entity.truth.name}: "${entity.truth.dialogue}"`,
           `${entity.illusion.name}: "${entity.illusion.dialogue}"`,
           `[KHÔI PHỤC MÀN CHE] ${entity.illusion.name}: "${entity.illusion.dialogue}"`,
@@ -1449,7 +1482,7 @@ export class PerceptionService {
           event.legalStatus !== undefined ||
           event.raceId !== undefined
             ? hubMode
-            : mode;
+            : contentMode;
         return buildLogEntry(
           effectiveMode,
           `${entity.truth.name}: "${truthDialogue}"`,
@@ -1462,7 +1495,7 @@ export class PerceptionService {
         const entity = ENTITY_CATALOG[event.entityId];
         if (!entity) return null;
         return buildLogEntry(
-          mode,
+          contentMode,
           `${entity.truth.name} hoảng sợ lùi lại một bước!`,
           `${entity.illusion.name} lùi lại rình rập!`,
           `[KHÔI PHỤC MÀN CHE: ${entity.illusion.name} lùi lại giữ khoảng cách]`,
@@ -1473,7 +1506,7 @@ export class PerceptionService {
         const entity = ENTITY_CATALOG[event.entityId];
         if (!entity) return null;
         return buildLogEntry(
-          mode,
+          contentMode,
           `${entity.truth.name} đã gục xuống nền đá...`,
           `Đã thanh tẩy ${entity.illusion.name}!`,
           `[KHÔI PHỤC MÀN CHE: Đã thanh tẩy ${entity.illusion.name}]`,
@@ -1492,7 +1525,7 @@ export class PerceptionService {
         const item = ITEM_CATALOG[event.itemId];
         if (!item) return null;
         return buildLogEntry(
-          mode,
+          contentMode,
           `Rơi ra vật phẩm: ${item.truth.name}.`,
           `Phát hiện chiến lợi phẩm: ${item.illusion.name}.`,
           `[KHÔI PHỤC MÀN CHE: Chiến lợi phẩm ${item.illusion.name}]`,
@@ -1503,7 +1536,7 @@ export class PerceptionService {
         const item = ITEM_CATALOG[event.itemId];
         if (!item) return null;
         return buildLogEntry(
-          mode,
+          contentMode,
           `Nhặt được: ${item.truth.name}.`,
           `Thu hồi: ${item.illusion.name}.`,
           `[KHÔI PHỤC MÀN CHE: Đã thu hồi ${item.illusion.name}]`,
@@ -1530,7 +1563,7 @@ export class PerceptionService {
         const item = ITEM_CATALOG[event.itemId];
         if (!item) return null;
         return buildLogEntry(
-          mode,
+          contentMode,
           `Dùng ${item.truth.name}, hồi ${event.healAmount} HP.`,
           `Nuốt vội ${item.illusion.name}, hồi ${event.healAmount} HP.`,
           `[KHÔI PHỤC MÀN CHE] Nuốt vội ${item.illusion.name}, hồi ${event.healAmount} HP.`,
@@ -1720,14 +1753,15 @@ export class PerceptionService {
       }
 
       case 'RELIC_SHARD_GLITCHED': {
-        const text =
+        const resolvedText =
           "[CẢNH BÁO]: Tín hiệu nhiễu từ Mảnh Đá Tà Khí... '...kẻ dị giới chịu thuật che mắt của Thánh Viện...' [KHÔI PHỤC MÀN CHE]: Vật phẩm tà khí đang gây loạn thị giác — mau đưa về Hầm Trú Ẩn Đội Kháng Chiến!";
+        const glitchFlashText =
+          "[CẢNH BÁO]: Tín hiệu nhiễu từ Mảnh Đá Tà Khí... '...kẻ dị giới chịu thuật che mắt của Thánh Viện...'";
         return {
-          text,
-          trueText: text,
-          fakeText: text,
+          text: resolvedText,
+          trueText: glitchFlashText,
+          fakeText: resolvedText,
           isGlitch: true,
-          isWarning: true,
           isTruth: false,
           noPrefix: true,
         };
