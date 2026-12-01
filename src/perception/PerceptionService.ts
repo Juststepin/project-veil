@@ -1822,6 +1822,15 @@ export class PerceptionService {
         return [dialogueEntry, summaryEntry];
       }
 
+      case 'ACT2_UNLOCKED':
+      case 'RUNE_TRAP_PLACED':
+      case 'RUNE_TRAP_TRIGGERED':
+      case 'RUNE_TRAP_EXPIRED':
+      case 'RUNE_LORE_DECODED':
+      case 'SANCTUM_HUNTER_FALLEN':
+      case 'PATRON_LETTER_RECEIVED':
+      case 'PATRON_LETTER_SUBMITTED':
+      case 'ENVOY_DEMOTED':
       case 'HUB_SERVICE_OPENED':
       case 'HUB_SERVICE_CLOSED':
       case 'GAME_ENDED':

@@ -97,11 +97,12 @@
       "name": "Thống Lĩnh Vong Cốt",
       "dialogue": "Máu thịt tươi tự dẫn xác tới cổng! Nghiền nát hắn dưới gót sắt cho ta!"
     },
-    "talkDialogue": "\"Tỉnh táo lại rồi sao? Hạ tay xuống, đi theo ta.\" (Hắn không vung kiếm, nhưng bàn tay xương vẫn đặt hờ trên chuôi thép. Ánh nhìn sau lớp mũ trụ lạnh ngắt — giống một viên quan đang thu giữ tang vật hơn là một tên lính gác.)",
+    "talkDialogue": "\"Tỉnh táo lại rồi sao? Hạ tay xuống, đi theo ta.\" (Hắn không vung kiếm, nhưng bàn tay tái lạnh vẫn đặt hờ trên chuôi thép. Ánh nhìn lạnh ngắt trên gương mặt bất động — giống một viên quan đang thu giữ tang vật hơn là một tên lính gác.)",
     "raceTalkDialogue": {
-      "human": "\"Nhân loại dị giới, ánh mắt vừa mới tỉnh lại sao? Hạ tay xuống, đi theo ta.\" (Hắn không vung kiếm, nhưng bàn tay xương vẫn đặt hờ trên chuôi thép. Ánh nhìn sau lớp mũ trụ lạnh ngắt — giống một viên quan đang thu giữ tang vật hơn là một tên lính gác.)",
-      "dark_elf": "\"Hắc Tinh Linh... huyết mạch nhạy bén hiếm thấy, trách sao ngươi xé được lớp ảo thuật nhanh đến vậy. Hạ tay xuống, đi theo ta.\" (Ánh nhìn sau lớp mũ trụ dừng lại trên đôi tai nhọn của ngươi đúng một nhịp, lạnh lẽo như đang ghi chép hồ sơ.)",
-      "undead_outsider": "\"Khoan đã... hơi thở của một Bất Tử Giả không thuộc biên chế Đế Quốc? Thú vị thật. Hạ tay xuống — chuyện này vượt quá quyền hạn trạm kiểm soát, thượng cấp sẽ muốn đích thân thẩm vấn ngươi.\" (Lần đầu tiên, giọng công vụ khô khốc của hắn gợn lên một tia nghiêm trọng khác thường.)"
+      "human": "\"Nhân loại dị giới, ánh mắt vừa mới tỉnh lại sao? Hạ tay xuống, đi theo ta.\" (Hắn không vung kiếm, nhưng bàn tay tái lạnh vẫn đặt hờ trên chuôi thép. Ánh nhìn lạnh ngắt trên gương mặt bất động — giống một viên quan đang thu giữ tang vật hơn là một tên lính gác.)",
+      "dark_elf": "\"Hắc Tinh Linh... huyết mạch nhạy bén hiếm thấy, trách sao ngươi xé được lớp ảo thuật nhanh đến vậy. Hạ tay xuống, đi theo ta.\" (Ánh nhìn trên gương mặt tái lạnh dừng lại trên đôi tai nhọn của ngươi đúng một nhịp, vô cảm như đang ghi chép hồ sơ.)",
+      "undead_outsider": "\"Khoan đã... hơi thở của một Bất Tử Giả không thuộc biên chế Đế Quốc? Thú vị thật. Hạ tay xuống — chuyện này vượt quá quyền hạn trạm kiểm soát, thượng cấp sẽ muốn đích thân thẩm vấn ngươi.\" (Lần đầu tiên, giọng công vụ khô khốc của hắn gợn lên một tia nghiêm trọng khác thường.)",
+      "beastkin": "\"Thú Nhân... nhưng không mang thẻ hộ tịch biên trấn. Dị giới hay bản địa thì hạ tay xuống trước đã — Đế luật xét hành vi, không xét giống loài. Đi theo ta.\" (Ánh nhìn lạnh ngắt trên gương mặt tái bất động lướt qua đôi tai thú của ngươi rồi thu về đúng mực, như đang lập biên bản.)"
     },
     "talkDialogueWithBadge": "\"Phù hiệu Trị an của đội giữ kho... Sống hay chết, để thượng cấp định đoạt.\" (Giọng hắn không gợn lấy một tia phẫn nộ — chỉ có thứ quy củ lạnh lẽo khiến sống lưng ngươi tê dại.)"
   },
@@ -147,7 +148,8 @@
     "raceTalkDialogue": {
       "human": "Ba trạm biên giới không đổ một giọt máu. Một Nhân loại dị giới giữ được lý trí tỉnh táo trước thuật thao túng của Thánh Viện là điều hiếm gặp. Đế luật ghi nhận thiện chí của ngươi.",
       "dark_elf": "Ba trạm biên giới không đổ một giọt máu. Đôi mắt Hắc Tinh Linh đã nhìn thấu màn sương dối trá của Thánh Viện sớm hơn dự liệu của ta. Đế luật ghi nhận sự minh mẫn của ngươi.",
-      "undead_outsider": "Ba trạm biên giới không đổ một giọt máu. Một Bất Tử Giả ngoại biên tự bẻ gãy xiềng nhận thức của Thánh Viện mà không làm tổn hại một ai — hồ sơ của ngươi xứng đáng đặt thẳng lên bàn Thượng cấp."
+      "undead_outsider": "Ba trạm biên giới không đổ một giọt máu. Một Bất Tử Giả ngoại biên tự bẻ gãy xiềng nhận thức của Thánh Viện mà không làm tổn hại một ai — hồ sơ của ngươi xứng đáng đặt thẳng lên bàn Thượng cấp.",
+      "beastkin": "Ba trạm biên giới không đổ một giọt máu. Một Thú Nhân dị giới vẫn giữ được kỷ luật trước thuật che mắt của Thánh Viện — Đế luật bảo hộ mọi công dân nộp thuế bất kể chủng tộc, hồ sơ của ngươi đủ điều kiện xét duyệt."
     },
     "talkDialogueGuardsKilled": "Biên bản ghi nhận Tuần vệ biên trấn ngã xuống lúc ngươi còn chìm trong thuật che mắt, nhưng ngươi đã kịp dừng tay trước công dân Đế Quốc. Chiếu theo tiền lệ triệu hồi hai trăm năm, ta miễn án tử cho ngươi.",
     "talkDialogueCiviliansKilled": "Ta đã đọc biên bản từ trạm ngoài, kẻ dị giới. Dù bị Thánh Viện che mắt, tay ngươi đã vấy máu công dân nộp thuế của Đế Quốc. Đế luật không xóa trắng nợ máu dân thường — hoặc chịu án khổ sai biên trấn để chuộc tội, hoặc nhận án trảm tại đây.",
@@ -195,7 +197,7 @@
     "talkDialogue": "Tôi không rảnh bàn chuyện ai ngồi trên ngai, lữ khách. Còn các ngài Tuần vệ giữ yên đường buôn thì lò rèn của tôi còn đỏ lửa — ngoài Biên Trấn Bỏ Hoang hay vướng mảnh tinh thể lạ làm loạn mắt lính gác, khuân về được thì tôi trả bạc sòng phẳng.",
     "statusTalkDialogue": {
       "CITIZEN": "Tôi không rảnh bàn chuyện ai ngồi trên ngai, lữ khách. Còn các ngài Tuần vệ giữ yên đường buôn thì lò rèn của tôi còn đỏ lửa — ngoài Biên Trấn Bỏ Hoang hay vướng mảnh tinh thể lạ làm loạn mắt lính gác, khuân về được thì tôi trả bạc sòng phẳng.",
-      "ENVOY": "Mật thư Thượng đỉnh đã nhắn Đặc sứ tạm lưu chân phố chợ chờ triệu kiến ở Công Đường. Cần lương thảo hay nghỉ sức trước khi ra Biên Trấn Bỏ Hoang thu hồi mảnh tinh thể rạn, tôi phục vụ đúng giá."
+      "ENVOY": "Hồ sơ mật Thượng đỉnh đã nhắn Đặc sứ tạm lưu chân phố chợ chờ trình diện ở Sảnh Pháp Chế. Cần lương thảo hay nghỉ sức trước khi ra Biên Trấn Bỏ Hoang thu hồi mảnh tinh thể rạn, tôi phục vụ đúng giá."
     },
     "submitShardDialogue": {
       "truth": "Đúng thứ kim khí chịu phép tôi cần rồi. Cầm lấy tiền công, lữ khách — đường buôn ngoài kia tạm yên thêm một dạo."
@@ -222,7 +224,7 @@
     "talkDialogue": "Khu phố giao thương thuộc diện bảo hộ cấp một. Giữ trật tự, công dân — mọi hành vi gây rối đều xử theo Đế luật.",
     "statusTalkDialogue": {
       "CITIZEN": "Khu phố giao thương thuộc diện bảo hộ cấp một. Giữ trật tự, công dân — mọi hành vi gây rối đều xử theo Đế luật.",
-      "ENVOY": "Quy chế Đặc sứ đã được xác nhận. Phố giao thương an toàn — mật lệnh Thượng đỉnh sẽ chuyển tới khi Công Đường mở phiên."
+      "ENVOY": "Quy chế Đặc sứ đã được xác nhận. Phố giao thương an toàn — mật lệnh Thượng đỉnh sẽ chuyển tới khi Sảnh Pháp Chế mở phiên."
     }
   },
   "beast_warden_01": {
@@ -245,14 +247,30 @@
       "dialogue": "Trại giam đang khóa chặt đường lên thành. Ra bãi đá ngoài kia mà nộp mạng cho lũ cốt ma."
     },
     "talkDialogue": "Lữ khách xuống tận trạm biên ải làm gì? Muốn mua khẩu phần hay ra Biên Trấn Bỏ Hoang dọn mảnh dị vật gây nhiễu thì cứ qua cổng Đông — tôi ghi sổ công vụ sòng phẳng.",
+    "raceTalkDialogue": {
+      "beastkin": "Hiếm thấy một Thú Nhân không có tên trong sổ biên trấn mà vẫn đứng vững trước Pháp Đình đấy, lữ khách. Có ra phế tích thì cẩn thận đám người của Thánh Viện — với bọn chúng, tộc mình chẳng bao giờ được tính là 'người sống' đâu."
+    },
+    "raceStatusTalkDialogue": {
+      "beastkin": {
+        "CONVICT": "Cùng nòi Thú Nhân mà lại để vấy máu dân lành ngay trước cổng thành sao, phạm nhân? Nghe ta nói đây — cầm khẩu phần ra Biên Trấn dọn mảnh dị vật rồi xóa án đi; ngoài kia đám quý tộc nhân loại cũ chỉ chờ tộc mình sẩy chân thôi.",
+        "CITIZEN": "Hiếm thấy một Thú Nhân không có tên trong sổ biên trấn mà vẫn đứng vững trước Pháp Đình đấy, lữ khách. Có ra phế tích thì cẩn thận đám người của Thánh Viện — với bọn chúng, tộc mình chẳng bao giờ được tính là 'người sống' đâu.",
+        "ENVOY": "Hiếm thấy một Thú Nhân không có tên trong sổ biên trấn mà vẫn đứng vững trước Pháp Đình đấy, lữ khách. Có ra phế tích thì cẩn thận đám người của Thánh Viện — với bọn chúng, tộc mình chẳng bao giờ được tính là 'người sống' đâu."
+      }
+    },
     "statusTalkDialogue": {
-      "CONVICT": "Đừng nhìn cái cùm sắt rồi trách Đế luật, phạm nhân. Trước thời các ngài Bất tử, đám quý tộc nhân loại treo đầu tộc tôi ngoài cổng thành còn chẳng cần mở phiên xử — cầm khẩu phần rồi ra Biên Trấn Bỏ Hoang dọn bọn đào tẩu, thu mảnh dị vật về là đủ hạn ngạch xóa án.",
+      "CONVICT": "Đừng nhìn cái cùm sắt rồi trách Đế luật, phạm nhân. Trước thời các ngài Bất tử, đám quý tộc nhân loại treo đầu tộc ta ngoài cổng thành còn chẳng cần mở phiên xử — cầm khẩu phần rồi ra Biên Trấn Bỏ Hoang dọn bọn đào tẩu, thu mảnh dị vật về là đủ hạn ngạch xóa án.",
       "CITIZEN": "Lữ khách xuống tận trạm biên ải làm gì? Muốn mua khẩu phần hay ra Biên Trấn Bỏ Hoang dọn mảnh dị vật gây nhiễu thì cứ qua cổng Đông — tôi ghi sổ công vụ sòng phẳng.",
       "ENVOY": "Lữ khách xuống tận trạm biên ải làm gì? Muốn mua khẩu phần hay ra Biên Trấn Bỏ Hoang dọn mảnh dị vật gây nhiễu thì cứ qua cổng Đông — tôi ghi sổ công vụ sòng phẳng."
     },
     "submitShardDialogue": {
       "truth": "Nhanh gọn đấy, lữ khách. Tang vật tôi niêm phong chuyển lên trên — đây là bạc thưởng của đội biên ải.",
-      "convict": "Đủ hạn ngạch rồi. Tôi đóng dấu xóa án khổ sai vào sổ bộ — từ giờ lữ khách được phép bước qua cổng Phố Giao Thương như công dân hợp pháp."
+      "convict": "Đủ hạn ngạch rồi. Ta đã đóng dấu xóa án khổ sai vào sổ bộ — từ giờ ngươi được phép bước qua cổng Phố Giao Thương như công dân hợp pháp."
+    },
+    "submitLetterDialogue": {
+      "truth": "'Đẩy sạch đám Thú Nhân về lại rừng hoang'... Đúng giọng lũ quý tộc nhân loại cũ rồi. Cầm lấy số bạc này, lữ khách — tôi sẽ tự tay chuyển bức thư này lên Sảnh Pháp Chế để trên đó biết đám ngoài kia đang mưu tính gì.",
+      "beastkinAddon": "Giờ thì lữ khách thấy rõ rồi chứ — ngoài vòng bảo hộ của Đế luật, chẳng có chỗ nào yên thân cho tộc mình đâu.",
+      "convict": "'Đẩy sạch đám Thú Nhân về lại rừng hoang'... Hừ, đúng giọng lũ quý tộc cũ. Cầm lấy phần thưởng đi, phạm nhân — bức thư này nặng ký hơn chục chuyến tuần tra, ta sẽ ghi công vào sổ bộ rồi tự tay chuyển thẳng lên Sảnh Pháp Chế.",
+      "convictBeastkinAddon": "Giờ thì ngươi thấy rõ rồi chứ — ngoài vòng bảo hộ của Đế luật, chẳng có chỗ nào yên thân cho tộc mình đâu."
     }
   },
   "penal_guard_01": {
@@ -298,6 +316,9 @@
     "submitShardDialogue": {
       "truth": "Hàng chuẩn đấy, lữ khách. Bạc tươi giao đủ tại chỗ — cửa hầm này lúc nào cũng mở cho người biết điều.",
       "illusion": "Thứ đá lạnh xương này có người cần thu mua gấp. Cầm bạc đi, lữ khách — sống sót thêm ngày nào hay ngày đó."
+    },
+    "submitLetterDialogue": {
+      "truth": "Chà... dấu gia huy quý tộc cũ lại nằm chung trang với dấu triện Thánh Viện. Thứ này mà lộ ra thì khối kẻ dưới hầm này lẫn đám quý tộc ngoài biên mất ăn mất ngủ đấy. Cầm bạc đi, lữ khách — tôi không hỏi nguồn gốc đâu."
     }
   },
   "sanctum_agent_01": {
@@ -323,11 +344,16 @@
     "raceTalkDialogue": {
       "human": "Ngươi xé được Màn Che mà vẫn sống bước xuống đây sao? Đừng nhìn ta bằng ánh mắt đó — không bẩn tay thì người sống mãi mãi chỉ là đám cừu đóng thuế trong chuồng của người chết. Cầm tiếp tế rồi ra Biên Trấn Bỏ Hoang lấy mảnh Báu Vật về cho ta.",
       "dark_elf": "Ngươi xé được Màn Che mà vẫn sống bước xuống đây sao? Đừng nhìn ta bằng ánh mắt đó — không bẩn tay thì người sống mãi mãi chỉ là đám cừu đóng thuế trong chuồng của người chết. Cầm tiếp tế rồi ra Biên Trấn Bỏ Hoang lấy mảnh Báu Vật về cho ta.",
-      "undead_outsider": "Thứ thân xác lạnh ngắt của ngươi khiến ta ghê tởm... nhưng ít ra ngươi không mang xích Đế luật. Đừng hiểu lầm — ta chỉ cấp tiếp tế để ngươi ra Biên Trấn Bỏ Hoang mang mảnh Báu Vật về phá sập hàng rào trên kia."
+      "undead_outsider": "Thứ thân xác lạnh ngắt của ngươi khiến ta ghê tởm... nhưng ít ra ngươi không mang xích Đế luật. Đừng hiểu lầm — ta chỉ cấp tiếp tế để ngươi ra Biên Trấn Bỏ Hoang mang mảnh Báu Vật về phá sập hàng rào trên kia.",
+      "beastkin": "Lại là Thú Nhân... Đúng là trớ trêu khi khe nứt đẩy thứ như ngươi tới đây. Đừng trừng mắt với ta — ta chẳng ưa gì đám bám gót Đế Quốc các ngươi, nhưng mang mảnh Báu Vật về thì bạc vẫn đủ, không thiếu một đồng."
     },
     "submitShardDialogue": {
       "truth": "Mảnh Báu Vật đã về tay ta. Cầm lấy bạc — ván cờ đánh sập Nội Thành sắp bước sang hồi tiếp theo rồi, kẻ dị giới.",
       "illusion": "Ngươi đã thu hồi được Mảnh Đá Tà Khí khỏi tay lũ cốt ma. Chúng ta ghi nhận chiến công này — hãy nghỉ ngơi và chuẩn bị cho đợt thanh tẩy kế tiếp."
+    },
+    "submitLetterDialogue": {
+      "truth": "Dấu gia huy quý tộc cũ... xem ra trinh sát của ta đã bỏ mạng ngoài Tàn Lũy rồi. Không mượn bạc của bọn quý tộc đó thì lấy gì đánh sập Nội Thành? Đưa lá thư đây, cầm lấy phần bạc của ngươi rồi đi.",
+      "illusion": "Phong thư đã về tay chúng ta an toàn. Cầm chút bạc này mua thêm tiếp tế rồi nghỉ sức đi — chuyến này ngươi giữ sống cả đường dây ngoài biên ải đấy."
     }
   },
   "border_patrol_01": {
@@ -421,6 +447,132 @@
     "illusion": {
       "name": "Bia Tế Vong Linh",
       "dialogue": "Tấm bia đen sạm khắc danh sách những kẻ sống bị Vương triều Xác chết bắt làm vật tế. Vết đục sâu ở chân bia trông như dấu cào tuyệt vọng trước giờ chết."
+    }
+  },
+  "court_inquisitor_01": {
+    "id": "court_inquisitor_01",
+    "hp": 999,
+    "maxHp": 999,
+    "attack": 0,
+    "faction": "empire_guard",
+    "roomId": "room_court_hall",
+    "startPosition": { "x": 3, "y": 1 },
+    "canTalk": true,
+    "isHubNpc": true,
+    "hubRole": "court_inquisitor",
+    "truth": {
+      "name": "Chấp Pháp Quan Bất Tử",
+      "dialogue": "Hồ sơ của ngươi đã chuyển về Sảnh Pháp Chế, công dân dị giới. Giữ đúng kỷ luật sổ bộ và giao nộp di vật ngoại giới đúng nơi — Đế luật không hỏi ngươi nghĩ gì trong đầu."
+    },
+    "illusion": {
+      "name": "Chấp Pháp Quan Bất Tử",
+      "dialogue": "Sảnh Pháp Chế Nội Thành chỉ mở cho công dân hợp pháp và Đặc sứ."
+    },
+    "talkDialogue": "Hồ sơ của ngươi đã chuyển về Sảnh Pháp Chế, công dân dị giới. Giữ đúng kỷ luật sổ bộ và giao nộp di vật ngoại giới đúng nơi — Đế luật không hỏi ngươi nghĩ gì trong đầu.",
+    "statusTalkDialogue": {
+      "CITIZEN": "Hồ sơ của ngươi đã chuyển về Sảnh Pháp Chế, công dân dị giới. Giữ đúng kỷ luật sổ bộ và giao nộp di vật ngoại giới đúng nơi — Đế luật không hỏi ngươi nghĩ gì trong đầu.",
+      "ENVOY": "Hồ sơ của ngươi đã gửi lên Thượng đỉnh, Đặc sứ. Tàn Lũy Ngoại Giới vừa có dấu vết người lạ lẻn vào — ra đó thu hồi bằng chứng rồi mang thẳng về đây."
+    },
+    "raceTalkDialogue": {
+      "undead_outsider": "Một Bất Tử Giả không qua Nghi Thức Vĩnh Hằng mà vẫn tự bước vào Sảnh Pháp Chế — Thượng đỉnh đặc biệt lưu ý hồ sơ của ngươi. Ra Tàn Lũy Ngoại Giới đi; nơi đó vẫn còn dấu tích đồng loại của ngươi từ bốn trăm năm trước."
+    },
+    "envoyUndeadAddon": "Ngoài ra, tòa lũy kia còn lưu dấu tích của những Bất Tử Giả ngoại giới từ bốn trăm năm trước — Thượng đỉnh cũng muốn nghe tường trình của ngươi về chúng.",
+    "submitLetterDialogue": {
+      "truth": "Dấu gia huy quý tộc cũ đóng ngay cạnh dấu triện Hội Đồng Giám Viện... Ban Chấp Pháp đã đủ chứng cứ để trình Thượng đỉnh mở đợt truy quét ngoài biên ải. Nhận lấy bạc thưởng — sổ bộ Đế luật đã ghi nhận phần việc của ngươi.",
+      "beastkinAddon": "Ngươi đã đọc dòng cuối trong mật thư rồi chứ, Thú Nhân dị giới? Đám quý tộc cũ sau lưng Thánh Viện chưa từng bỏ ý định đuổi tộc ngươi về rừng hoang — còn dưới Đế luật, phần việc hôm nay được ghi nhận ngang mọi công dân khác."
+    }
+  },
+  "conscription_warrant": {
+    "id": "conscription_warrant",
+    "hp": 999,
+    "maxHp": 999,
+    "attack": 0,
+    "faction": "neutral",
+    "roomId": "room_court_hall",
+    "startPosition": { "x": 5, "y": 4 },
+    "isInteractableObject": true,
+    "canTalk": false,
+    "truth": {
+      "name": "Lệnh Thi Hành Án Sung Quân Số 412",
+      "dialogue": "Biên bản niêm yết trước Pháp Đình: 'Tử tù trọng án số 412 đã chịu án trảm đủ trình tự. Thu hồi thi thể chuyển sang đội Tuần vệ biên trấn bổ sung biên chế.'"
+    },
+    "illusion": {
+      "name": "Khế Ước Giam Hồn",
+      "dialogue": "Tờ giấy da ố vàng ghi chép nghi thức nhốt linh hồn người chết vào bộ giáp xương. Tên người bị gạch xóa sạch, chỉ còn lại những dãy số lạnh lẽo."
+    }
+  },
+  "ruin_sentinel_01": {
+    "id": "ruin_sentinel_01",
+    "hp": 105,
+    "maxHp": 105,
+    "attack": 17,
+    "faction": "ruin_sentinel",
+    "roomId": "room_outer_ruins",
+    "startPosition": { "x": 7, "y": 4 },
+    "aiBehavior": "ruin_sentinel",
+    "canTalk": false,
+    "truth": {
+      "name": "Thủ Vệ Bất Tử Tàn Lũy",
+      "dialogue": "Không phải người trong thành... Đám mặc giáp lạ hay lũ người sống lén lút ngoài kia, bước thêm một bước là chết."
+    },
+    "illusion": {
+      "name": "Cốt Ma Giáp Cổ",
+      "dialogue": "Kẻ sống dám đạp lên tro tàn của đại sảnh cổ! Ta sẽ nghiền xương ngươi chôn cùng lời nguyền này!"
+    },
+    "raceTalkDialogue": {
+      "undead_outsider": "Cùng hơi thở ngoại giới... nhưng ngươi không phải người của các chủ thành năm xưa. Kẻ nào nhòm ngó Báu Vật trong đại sảnh này đều phải bỏ mạng tại đây."
+    },
+    "refuseTalkDialogue": "Lệnh khóa cổng của chủ thành chưa từng được gỡ bỏ. Quay ra ngoài, hoặc nằm lại cùng đám phản bội năm xưa."
+  },
+  "sanctum_hunter_01": {
+    "id": "sanctum_hunter_01",
+    "hp": 75,
+    "maxHp": 75,
+    "attack": 13,
+    "faction": "sanctum_agent",
+    "roomId": "room_outer_ruins",
+    "startPosition": { "x": 5, "y": 4 },
+    "aiBehavior": "sanctum_hunter",
+    "dropItemId": "noble_patron_letter",
+    "canTalk": true,
+    "truth": {
+      "name": "Trinh Sát Thánh Viện",
+      "dialogue": "Ánh mắt tỉnh táo... ngươi xé được Màn Che rồi mà còn lần ra tận đây? Đã thấy mặt ta giữa Tàn Lũy này thì đừng mong toàn mạng quay về Nội Thành."
+    },
+    "illusion": {
+      "name": "Trinh Sát Kháng Chiến",
+      "dialogue": "Dừng tay! Ngươi điên rồi sao?! Lời nguyền trong sảnh làm loạn mắt ngươi rồi — chém thêm nhát nữa là ta không nương tay đâu!"
+    },
+    "talkDialogue": "Người mang Khế Ước — may quá, ngươi tới kịp rồi! Lũ cốt ma cổ chặn kín lối ra mất rồi; cầm gấp phong thư này đưa về Hầm Trú Ẩn đi, chúng ta không để nó rơi vào tay Vương triều Xác chết được!",
+    "provokedInKeepDialogue": "Dừng tay! Ngươi điên rồi sao?! Lời nguyền trong sảnh làm loạn mắt ngươi rồi — chém thêm nhát nữa là ta không nương tay đâu!",
+    "fallenInKeepLog": "[HỆ THỐNG]: Trinh Sát Kháng Chiến đã gục ngã dưới tay Cốt Ma Giáp Cổ — mau thu hồi Mật Tín Đội Kháng Chiến rơi trên nền đá!",
+    "raceTalkDialogue": {
+      "beastkin": "Một tên Thú Nhân dị giới đã xé Màn Che... Đánh hơi theo ta ra tận đây sao? Chết lại chỗ này đi, đừng hòng về báo tin cho đám Bất Tử!",
+      "undead_outsider": "Mặt mũi khô quắt không mang giáp Tuần Vệ... mà vẫn giữ được đầu óc tỉnh táo sao? Thứ xác khô ngoài sổ bộ như ngươi đáng lẽ không nên tồn tại — nằm lại dưới đống đá này đi!"
+    },
+    "refuseTalkDialogue": "Câm miệng. Ngươi đã nhìn thấy mặt ta ở đây rồi — hôm nay chỉ một kẻ bước ra khỏi đại sảnh này thôi."
+  },
+  "ruin_rune_tablet": {
+    "id": "ruin_rune_tablet",
+    "hp": 999,
+    "maxHp": 999,
+    "attack": 0,
+    "faction": "neutral",
+    "roomId": "room_outer_ruins",
+    "startPosition": { "x": 8, "y": 7 },
+    "isInteractableObject": true,
+    "canTalk": false,
+    "truth": {
+      "name": "Phiến Đá Khắc Cổ Ngữ Ngoại Giới",
+      "dialogue": "Mảnh bia khắc danh sách các chủ thành cũ bằng cổ ngữ ngoại giới, nằm trong đại sảnh vốn bị chốt kín từ bên trong. Nhiều cái tên bị gọt nát bằng chính lưỡi kiếm khắc cổ ngữ, bên dưới hằn vội một dòng: 'Đừng giao Báu Vật cho bất kỳ ai.'"
+    },
+    "illusion": {
+      "name": "Bản Khắc Nguyền Cổ",
+      "dialogue": "Phiến đá mục nát khắc đầy ký tự kỳ dị không rõ nguồn gốc, ám mùi tro tàn chết chóc. Đại sảnh đổ nát này dường như từng là nơi lũ quái vật cổ đại tàn sát lẫn nhau."
+    },
+    "runecasterDeepRead": {
+      "truth": "Ngươi đọc ra thêm một dòng khắc chìm dưới lớp tro bụi: 'Cả bốn kẻ đều tin ba kẻ kia đã giấu riêng Báu Vật — khóa cổng trong lại, chết sạch cùng nhau còn hơn.'",
+      "illusionGlitch": "[CẢNH BÁO]: Văn tự ngoại giới phản hồi bất thường... '...khóa cổng trong lại, chết sạch cùng nhau...' [KHÔI PHỤC MÀN CHE]: Dấu khắc nguyền cổ đang làm loạn tầm nhìn — lùi khỏi phiến đá ngay!"
     }
   }
 }

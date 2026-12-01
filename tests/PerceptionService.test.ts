@@ -293,8 +293,8 @@ const tests: Array<{ name: string; run: () => void }> = [
       assertEqual(options.startButtonLabel, 'Khởi hành', 'start button label');
       assertEqual(options.baseMaxHp, 100, 'baseMaxHp from entities.json');
       assertEqual(options.baseAttack, 15, 'baseAttack from entities.json');
-      assertEqual(options.races.length, 3, '3 race options');
-      assertEqual(options.classes.length, 3, '3 class options');
+      assertEqual(options.races.length, 4, '4 race options');
+      assertEqual(options.classes.length, 4, '4 class options');
 
       const undeadOpt = options.races.find((r) => r.id === 'undead_outsider')!;
       assertEqual(undeadOpt.displayName, 'Khung Thể Dị Hình', 'undead masked label');
@@ -1488,7 +1488,7 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         smithEnvoy.text,
-        'Thợ Rèn Trưởng Người Lùn: "Mật thư Thượng đỉnh đã nhắn Đặc sứ tạm lưu chân phố chợ chờ triệu kiến ở Công Đường. Cần lương thảo hay nghỉ sức trước khi ra Biên Trấn Bỏ Hoang thu hồi mảnh tinh thể rạn, tôi phục vụ đúng giá."',
+        'Thợ Rèn Trưởng Người Lùn: "Hồ sơ mật Thượng đỉnh đã nhắn Đặc sứ tạm lưu chân phố chợ chờ trình diện ở Sảnh Pháp Chế. Cần lương thảo hay nghỉ sức trước khi ra Biên Trấn Bỏ Hoang thu hồi mảnh tinh thể rạn, tôi phục vụ đúng giá."',
         'dwarf_smith_01 ENVOY dialogue verbatim',
       );
 
@@ -1509,7 +1509,7 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         guardEnvoy.text,
-        'Tuần Vệ Đầu Phố: "Quy chế Đặc sứ đã được xác nhận. Phố giao thương an toàn — mật lệnh Thượng đỉnh sẽ chuyển tới khi Công Đường mở phiên."',
+        'Tuần Vệ Đầu Phố: "Quy chế Đặc sứ đã được xác nhận. Phố giao thương an toàn — mật lệnh Thượng đỉnh sẽ chuyển tới khi Sảnh Pháp Chế mở phiên."',
         'market_guard_01 ENVOY dialogue verbatim',
       );
 
@@ -1520,7 +1520,7 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         wardenConvict.text,
-        'Đội Trưởng Biên Ải Thú Nhân: "Đừng nhìn cái cùm sắt rồi trách Đế luật, phạm nhân. Trước thời các ngài Bất tử, đám quý tộc nhân loại treo đầu tộc tôi ngoài cổng thành còn chẳng cần mở phiên xử — cầm khẩu phần rồi ra Biên Trấn Bỏ Hoang dọn bọn đào tẩu, thu mảnh dị vật về là đủ hạn ngạch xóa án."',
+        'Đội Trưởng Biên Ải Thú Nhân: "Đừng nhìn cái cùm sắt rồi trách Đế luật, phạm nhân. Trước thời các ngài Bất tử, đám quý tộc nhân loại treo đầu tộc ta ngoài cổng thành còn chẳng cần mở phiên xử — cầm khẩu phần rồi ra Biên Trấn Bỏ Hoang dọn bọn đào tẩu, thu mảnh dị vật về là đủ hạn ngạch xóa án."',
         'beast_warden_01 CONVICT dialogue verbatim',
       );
 
@@ -2415,7 +2415,7 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         wardenConvictLogs[0].text,
-        'Đội Trưởng Biên Ải Thú Nhân: "Đủ hạn ngạch rồi. Tôi đóng dấu xóa án khổ sai vào sổ bộ — từ giờ lữ khách được phép bước qua cổng Phố Giao Thương như công dân hợp pháp."',
+        'Đội Trưởng Biên Ải Thú Nhân: "Đủ hạn ngạch rồi. Ta đã đóng dấu xóa án khổ sai vào sổ bộ — từ giờ ngươi được phép bước qua cổng Phố Giao Thương như công dân hợp pháp."',
         'beast_warden_01 CONVICT submitShardDialogue verbatim',
       );
       assertEqual(

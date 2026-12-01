@@ -5,7 +5,7 @@ import {
   getTileType,
   isWall,
 } from '../src/core/grid';
-import type { EntityState, GameEvent } from '../src/core/types';
+import type { ClassId, EntityState, GameEvent, RaceId } from '../src/core/types';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) {
@@ -224,7 +224,8 @@ const tests: Array<{ name: string; run: () => void }> = [
         type: 'CHOOSE_HUB_ACTION',
         choice: 'SUBMIT_RELIC_SHARD',
       });
-      assertEqual(state.endingId, 'SUMMONER_BLADE', 'submitting shard to sanctum_agent_01 sets SUMMONER_BLADE');
+      assertEqual(state.endingId, null, 'submitting shard in v0.6A unlocks Act 2 instead of ending early');
+      assertEqual(state.act2Unlocked, true, 'submitting shard sets act2Unlocked = true');
       assertEqual(state.silver, 80, 'KEEP sanctum_agent_01 awards +60 silver (20 -> 80)');
       assert(
         submitEvents.some(
@@ -238,8 +239,29 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertLastEvent(
         submitEvents,
+        {
+          type: 'ACT2_UNLOCKED',
+          submittedNpcId: 'sanctum_agent_01',
+          legalStatus: 'OUTLAW',
+          convictCleared: false,
+          endingVariant: 'SUMMONER_BLADE',
+        },
+        'shard submission emits ACT2_UNLOCKED last',
+      );
+
+      // Submit noble_patron_letter to sanctum_agent_01 to trigger SUMMONER_BLADE GAME_ENDED
+      state.inventory.push('noble_patron_letter');
+      engine.handleAction({ type: 'MOVE', direction: 'down' });
+      const letterSubmitEvents = engine.handleAction({
+        type: 'CHOOSE_HUB_ACTION',
+        choice: 'SUBMIT_PATRON_LETTER',
+      });
+      assertEqual(state.endingId, 'SUMMONER_BLADE', 'submitting letter to sanctum_agent_01 sets SUMMONER_BLADE');
+      assertEqual(state.silver, 160, 'KEEP sanctum_agent_01 awards +80 silver for letter (80 -> 160)');
+      assertLastEvent(
+        letterSubmitEvents,
         { type: 'GAME_ENDED', endingId: 'SUMMONER_BLADE' },
-        'shard submission ends with SUMMONER_BLADE',
+        'patron letter submission ends with SUMMONER_BLADE',
       );
 
       // Post-ending lock check
@@ -431,11 +453,37 @@ const tests: Array<{ name: string; run: () => void }> = [
         choice: 'SUBMIT_RELIC_SHARD',
       });
       assertEqual(state.silver, 85, 'CITIZEN earns +60 silver (25 -> 85)');
-      assertEqual(state.endingId, 'AWAKENED', 'CITIZEN shard submission sets AWAKENED ending');
+      assertEqual(state.act2Unlocked, true, 'CITIZEN shard submission unlocks Act 2');
+      assertEqual(state.endingId, null, 'CITIZEN shard submission does not end game early');
       assertLastEvent(
         citizenSubmit,
+        {
+          type: 'ACT2_UNLOCKED',
+          submittedNpcId: 'dwarf_smith_01',
+          legalStatus: 'CITIZEN',
+          convictCleared: false,
+          endingVariant: 'AWAKENED',
+        },
+        'ACT2_UNLOCKED via dwarf_smith_01 shard submission',
+      );
+
+      // Enter room_court_hall via North gate (3, 0) and submit noble_patron_letter to court_inquisitor_01
+      state.inventory.push('noble_patron_letter');
+      state.player.position = { x: 3, y: 1 };
+      engine.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(state.currentRoomId, 'room_court_hall', 'CITIZEN enters room_court_hall after Act 2 unlock');
+      state.player.position = { x: 3, y: 2 };
+      engine.handleAction({ type: 'MOVE', direction: 'up' });
+      const citizenLetterSubmit = engine.handleAction({
+        type: 'CHOOSE_HUB_ACTION',
+        choice: 'SUBMIT_PATRON_LETTER',
+      });
+      assertEqual(state.silver, 170, 'CITIZEN earns +85 silver at court_inquisitor_01 (85 -> 170)');
+      assertEqual(state.endingId, 'AWAKENED', 'CITIZEN letter submission sets AWAKENED ending');
+      assertLastEvent(
+        citizenLetterSubmit,
         { type: 'GAME_ENDED', endingId: 'AWAKENED' },
-        'AWAKENED via dwarf_smith_01 shard submission',
+        'AWAKENED via court_inquisitor_01 letter submission',
       );
 
       // Post-ending lock check
@@ -524,11 +572,38 @@ const tests: Array<{ name: string; run: () => void }> = [
       });
       assertEqual(state.silver, 110, 'ENVOY earns +70 silver (40 -> 110)');
       assert(state.inventory.includes('world_relic'), 'ENVOY still retains world_relic');
-      assertEqual(state.endingId, 'SOVEREIGN_PACT', 'ENVOY shard submission sets SOVEREIGN_PACT');
+      assertEqual(state.act2Unlocked, true, 'ENVOY shard submission unlocks Act 2');
+      assertEqual(state.endingId, null, 'ENVOY shard submission does not end game early');
       assertLastEvent(
         envoySubmit,
+        {
+          type: 'ACT2_UNLOCKED',
+          submittedNpcId: 'dwarf_smith_01',
+          legalStatus: 'ENVOY',
+          convictCleared: false,
+          endingVariant: 'SOVEREIGN_PACT',
+        },
+        'ACT2_UNLOCKED via dwarf_smith_01 shard submission for ENVOY',
+      );
+
+      // Enter room_court_hall and submit noble_patron_letter to court_inquisitor_01 -> SOVEREIGN_PACT
+      state.inventory.push('noble_patron_letter');
+      state.player.position = { x: 3, y: 1 };
+      engine.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(state.currentRoomId, 'room_court_hall', 'ENVOY enters room_court_hall');
+      state.player.position = { x: 3, y: 2 };
+      engine.handleAction({ type: 'MOVE', direction: 'up' });
+      const envoyLetterSubmit = engine.handleAction({
+        type: 'CHOOSE_HUB_ACTION',
+        choice: 'SUBMIT_PATRON_LETTER',
+      });
+      assertEqual(state.silver, 210, 'ENVOY earns +100 silver at court_inquisitor_01 (110 -> 210)');
+      assert(state.inventory.includes('world_relic'), 'ENVOY retains world_relic after SOVEREIGN_PACT');
+      assertEqual(state.endingId, 'SOVEREIGN_PACT', 'ENVOY letter submission sets SOVEREIGN_PACT');
+      assertLastEvent(
+        envoyLetterSubmit,
         { type: 'GAME_ENDED', endingId: 'SOVEREIGN_PACT' },
-        'SOVEREIGN_PACT ending event via dwarf_smith_01 shard submission',
+        'SOVEREIGN_PACT ending event via court_inquisitor_01 letter submission',
       );
     },
   },
@@ -1618,6 +1693,163 @@ const tests: Array<{ name: string; run: () => void }> = [
         );
       };
 
+      const clearOuterRuinsAndReturn = (eng: GameEngine): void => {
+        const moveStepInRoom = (targetX: number, targetY: number, attackHostiles = true): void => {
+          const st = eng.getState();
+          if (st.player.hp <= Math.floor(st.player.maxHp * 0.55)) {
+            const healItem = st.inventory.find(
+              (id) => id === 'imperial_salve' || id === 'border_ration_pack' || id === 'healing_tonic' || id === 'warm_bread',
+            );
+            if (healItem) {
+              eng.handleAction({ type: 'USE_ITEM', itemId: healItem });
+              return;
+            }
+          }
+          const dirs: Array<{ dir: 'up' | 'down' | 'left' | 'right'; dx: number; dy: number }> = [
+            { dir: 'right', dx: 1, dy: 0 },
+            { dir: 'down', dx: 0, dy: 1 },
+            { dir: 'up', dx: 0, dy: -1 },
+            { dir: 'left', dx: -1, dy: 0 },
+          ];
+          if (attackHostiles) {
+            for (const d of dirs) {
+              const nx = st.player.position.x + d.dx;
+              const ny = st.player.position.y + d.dy;
+              const adj = st.entities.find(
+                (e) =>
+                  e.roomId === st.currentRoomId &&
+                  e.hp > 0 &&
+                  e.position.x === nx &&
+                  e.position.y === ny &&
+                  !e.isInteractableObject &&
+                  !e.isHubNpc &&
+                  (e.faction === 'ruin_sentinel' ||
+                    e.faction === 'outlaw_deserter' ||
+                    (e.faction === 'sanctum_agent' && st.filterChoice === 'BREAK') ||
+                    st.legalStatus === 'OUTLAW' ||
+                    e.provoked),
+              );
+              if (adj) {
+                if (
+                  st.selectedClassId === 'iron_vanguard' &&
+                  !st.isRiposteReady &&
+                  adj.hp > eng.getEffectiveAttack(st.player)
+                ) {
+                  eng.handleAction({ type: 'WAIT' });
+                } else {
+                  eng.handleAction({ type: 'MOVE', direction: d.dir });
+                }
+                return;
+              }
+            }
+          }
+          const gridSize = getRoomGridSize(st.currentRoomId);
+          const startKey = `${st.player.position.x},${st.player.position.y}`;
+          const goalKey = `${targetX},${targetY}`;
+          const queue: Array<{ x: number; y: number; firstDir: 'up' | 'down' | 'left' | 'right' }> = [];
+          const visited = new Set<string>([startKey]);
+          for (const d of dirs) {
+            const nx = st.player.position.x + d.dx;
+            const ny = st.player.position.y + d.dy;
+            if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+            const tile = getTileType(st.currentRoomId, nx, ny);
+            const isGoal = `${nx},${ny}` === goalKey;
+            if (!isGoal && tile !== 'FLOOR') continue;
+            if (isGoal && tile !== 'FLOOR' && tile !== 'DOOR') continue;
+            const blocked = st.entities.some(
+              (e) =>
+                e.roomId === st.currentRoomId &&
+                e.hp > 0 &&
+                e.position.x === nx &&
+                e.position.y === ny &&
+                e.isInteractableObject === true,
+            );
+            if (blocked) continue;
+            visited.add(`${nx},${ny}`);
+            queue.push({ x: nx, y: ny, firstDir: d.dir });
+          }
+          while (queue.length > 0) {
+            const cur = queue.shift()!;
+            if (`${cur.x},${cur.y}` === goalKey) {
+              eng.handleAction({ type: 'MOVE', direction: cur.firstDir });
+              return;
+            }
+            for (const d of dirs) {
+              const nx = cur.x + d.dx;
+              const ny = cur.y + d.dy;
+              const key = `${nx},${ny}`;
+              if (visited.has(key) || nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+              const tile = getTileType(st.currentRoomId, nx, ny);
+              const isGoal = key === goalKey;
+              if (!isGoal && tile !== 'FLOOR') continue;
+              if (isGoal && tile !== 'FLOOR' && tile !== 'DOOR') continue;
+              const blocked = st.entities.some(
+                (e) =>
+                  e.roomId === st.currentRoomId &&
+                  e.hp > 0 &&
+                  e.position.x === nx &&
+                  e.position.y === ny &&
+                  e.isInteractableObject === true,
+              );
+              if (blocked) continue;
+              visited.add(key);
+              queue.push({ x: nx, y: ny, firstDir: cur.firstDir });
+            }
+          }
+          eng.handleAction({ type: 'WAIT' });
+        };
+
+        // Cross room_abandoned_border to East gate (9, 4) -> room_outer_ruins (1, 4)
+        let steps = 0;
+        while (eng.getState().currentRoomId === 'room_abandoned_border' && !eng.getState().isGameOver && steps < 40) {
+          moveStepInRoom(9, 4);
+          steps++;
+        }
+        assertEqual(eng.getState().currentRoomId, 'room_outer_ruins', 'entered room_outer_ruins naturally');
+
+        // Obtain noble_patron_letter (KEEP: rush straight right to TALK hunter at (5,4); BREAK: defeat hunter or pick up drop)
+        steps = 0;
+        while (
+          !eng.getState().inventory.includes('noble_patron_letter') &&
+          !eng.getState().isGameOver &&
+          steps < 60
+        ) {
+          const st = eng.getState();
+          const groundLetter = st.groundItems.find(
+            (g) => g.roomId === 'room_outer_ruins' && g.itemId === 'noble_patron_letter',
+          );
+          if (groundLetter) {
+            moveStepInRoom(groundLetter.position.x, groundLetter.position.y, st.filterChoice === 'BREAK');
+          } else {
+            const hunter = st.entities.find((e) => e.id === 'sanctum_hunter_01' && e.hp > 0);
+            if (hunter) {
+              moveStepInRoom(hunter.position.x, hunter.position.y, st.filterChoice === 'BREAK');
+            } else {
+              eng.handleAction({ type: 'WAIT' });
+            }
+          }
+          steps++;
+        }
+        assert(
+          eng.getState().inventory.includes('noble_patron_letter'),
+          'obtained noble_patron_letter in room_outer_ruins naturally',
+        );
+
+        // Return West (0, 4) -> room_abandoned_border -> West (0, 4) -> Hub
+        steps = 0;
+        while (eng.getState().currentRoomId === 'room_outer_ruins' && !eng.getState().isGameOver && steps < 50) {
+          moveStepInRoom(0, 4);
+          steps++;
+        }
+        assertEqual(eng.getState().currentRoomId, 'room_abandoned_border', 'returned from outer ruins to border');
+        steps = 0;
+        while (eng.getState().currentRoomId === 'room_abandoned_border' && !eng.getState().isGameOver && steps < 50) {
+          moveStepInRoom(0, 4);
+          steps++;
+        }
+        assert(eng.getState().currentRoomId !== 'room_abandoned_border', 'returned to Hub with noble_patron_letter');
+      };
+
       // Walk naturally from (1, 3) to sanctum_agent_01 at (5, 6), claim free supply, close menu, walk to East gate (7, 3) -> border -> submit
       for (const dir of ['down', 'right', 'right', 'right', 'right', 'down', 'down'] as const) {
         keepEng.handleAction({ type: 'MOVE', direction: dir });
@@ -1637,9 +1869,20 @@ const tests: Array<{ name: string; run: () => void }> = [
         keepEng.handleAction({ type: 'MOVE', direction: dir });
       }
       keepEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' });
-      assertEqual(keepEng.getState().endingId, 'SUMMONER_BLADE', 'natural KEEP ending reached via shard submission');
+      assertEqual(keepEng.getState().act2Unlocked, true, 'natural KEEP unlocks Act 2 via shard submission');
+      assertEqual(keepEng.getState().endingId, null, 'natural KEEP does not end early on shard submission');
+      // Walk to East gate (7, 3) -> border -> outer ruins (rescue hunter) -> return -> submit letter to sanctum_agent_01
+      for (const dir of ['up', 'up', 'right', 'right'] as const) {
+        keepEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      clearOuterRuinsAndReturn(keepEng);
+      for (const dir of ['left', 'down', 'down', 'down'] as const) {
+        keepEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      keepEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_PATRON_LETTER' });
+      assertEqual(keepEng.getState().endingId, 'SUMMONER_BLADE', 'natural KEEP ending reached via patron letter submission');
 
-      // 2. Ending 2 (BREAK + FIGHT captain_01 -> breach Room 3 -> kill magistrate_01 -> sewer_broker_01 -> Border -> Submit): Kẻ Phá Luật
+      // 2. Ending 2 (BREAK + FIGHT captain_01 -> breach Room 3 -> kill magistrate_01 -> sewer_broker_01 -> Border -> Act 2 Outer Ruins -> Submit letter): Kẻ Phá Luật
       const ruleBreakerEng = new GameEngine('human', 'brawler');
       walkNaturallyToCheckpoint(ruleBreakerEng);
       ruleBreakerEng.handleAction({ type: 'CHOOSE_FILTER', choice: 'BREAK' });
@@ -1716,13 +1959,28 @@ const tests: Array<{ name: string; run: () => void }> = [
         ruleBreakerEng.handleAction({ type: 'MOVE', direction: dir });
       }
       ruleBreakerEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' });
+      assertEqual(ruleBreakerEng.getState().act2Unlocked, true, 'ruleBreaker unlocks Act 2 via shard submission');
+      assertEqual(ruleBreakerEng.getState().endingId, null, 'ruleBreaker does not end early on shard submission');
+      // Rest & stock up at sewer_broker_01 before Act 2 outer ruins
+      ruleBreakerEng.handleAction({ type: 'MOVE', direction: 'up' });
+      ruleBreakerEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'REST_HEAL' });
+      ruleBreakerEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'BUY_RATION' });
+      ruleBreakerEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'CLOSE_HUB_MENU' });
+      for (let i = 0; i < 5; i++) {
+        ruleBreakerEng.handleAction({ type: 'MOVE', direction: 'right' });
+      }
+      clearOuterRuinsAndReturn(ruleBreakerEng);
+      for (const dir of ['left', 'left', 'left', 'left', 'up'] as const) {
+        ruleBreakerEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      ruleBreakerEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_PATRON_LETTER' });
       assertEqual(
         ruleBreakerEng.getState().endingId,
         'SUMMONER_BLADE',
-        'natural Kẻ Phá Luật ending (SUMMONER_BLADE + BREAK) reached via shard submission',
+        'natural Kẻ Phá Luật ending (SUMMONER_BLADE + BREAK) reached via patron letter submission',
       );
 
-      // 3. Ending 3 (BREAK + SURRENDER -> Room 4 ACCEPT_DECREE -> room_market_street -> dwarf_smith_01 -> Border -> Submit): Người Xé Màn Sương
+      // 3. Ending 3 (BREAK + SURRENDER -> Room 4 ACCEPT_DECREE -> room_market_street -> dwarf_smith_01 -> Border -> Act 2 Outer Ruins -> court_inquisitor_01): Người Xé Màn Sương
       const awakenedEng = new GameEngine('undead_outsider', 'iron_vanguard');
       walkNaturallyToCheckpoint(awakenedEng);
       awakenedEng.handleAction({ type: 'CHOOSE_FILTER', choice: 'BREAK' });
@@ -1758,10 +2016,31 @@ const tests: Array<{ name: string; run: () => void }> = [
         awakenedEng.handleAction({ type: 'MOVE', direction: dir });
       }
       awakenedEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' });
+      assertEqual(awakenedEng.getState().act2Unlocked, true, 'CITIZEN unlocks Act 2 via shard submission');
+      assertEqual(awakenedEng.getState().endingId, null, 'CITIZEN does not end early on shard submission');
+      // Rest & stock up at dwarf_smith_01, then go to outer ruins & return to submit at court_inquisitor_01
+      awakenedEng.handleAction({ type: 'MOVE', direction: 'down' });
+      awakenedEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'REST_HEAL' });
+      awakenedEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'BUY_RATION' });
+      awakenedEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'CLOSE_HUB_MENU' });
+      for (const dir of ['up', 'right', 'right', 'right'] as const) {
+        awakenedEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      clearOuterRuinsAndReturn(awakenedEng);
+      // From (6, 3) walk left -> (5, 3), up x2 -> (5, 1), left x2 -> (3, 1), up -> room_court_hall (3, 6), up x5 -> TALK court_inquisitor_01 (3, 1)
+      for (const dir of ['left', 'up', 'up', 'left', 'left', 'up'] as const) {
+        awakenedEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      assertEqual(awakenedEng.getState().currentRoomId, 'room_court_hall', 'CITIZEN entered room_court_hall naturally');
+      for (let i = 0; i < 5; i++) {
+        awakenedEng.handleAction({ type: 'MOVE', direction: 'up' });
+      }
+      assertEqual(awakenedEng.getState().activeHubNpcId, 'court_inquisitor_01', 'CITIZEN talked to court_inquisitor_01');
+      awakenedEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_PATRON_LETTER' });
       assertEqual(awakenedEng.getState().filterChoice, 'BREAK', 'filterChoice is BREAK');
-      assertEqual(awakenedEng.getState().endingId, 'AWAKENED', 'natural AWAKENED ending reached via shard submission');
+      assertEqual(awakenedEng.getState().endingId, 'AWAKENED', 'natural AWAKENED ending reached via court_inquisitor_01 letter submission');
 
-      // 4. Ending 4 (BREAK + SURRENDER + intact world_relic -> PRESENT_RELIC -> ENVOY keeping world_relic -> dwarf_smith_01 -> Border -> Submit): Khế Ước Ngang Hàng
+      // 4. Ending 4 (BREAK + SURRENDER + intact world_relic -> PRESENT_RELIC -> ENVOY keeping world_relic -> dwarf_smith_01 -> Border -> Act 2 Outer Ruins -> court_inquisitor_01): Khế Ước Ngang Hàng
       const pactEng = new GameEngine('human', 'spellblade');
       walkNaturallyToCheckpoint(pactEng);
       pactEng.handleAction({ type: 'CHOOSE_FILTER', choice: 'BREAK' });
@@ -1791,9 +2070,29 @@ const tests: Array<{ name: string; run: () => void }> = [
         pactEng.handleAction({ type: 'MOVE', direction: dir });
       }
       pactEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' });
-      assertEqual(pactEng.getState().endingId, 'SOVEREIGN_PACT', 'natural SOVEREIGN_PACT ending reached via shard submission');
+      assertEqual(pactEng.getState().act2Unlocked, true, 'ENVOY unlocks Act 2 via shard submission');
+      assertEqual(pactEng.getState().endingId, null, 'ENVOY does not end early on shard submission');
+      assertEqual(pactEng.getState().silver, 95, 'ENVOY has 40 - 15 + 70 = 95 silver after shard submission');
+      // Rest & buy ration, clear outer ruins, enter room_court_hall, submit letter to court_inquisitor_01
+      pactEng.handleAction({ type: 'MOVE', direction: 'down' });
+      pactEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'REST_HEAL' });
+      pactEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'BUY_RATION' });
+      pactEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'CLOSE_HUB_MENU' });
+      for (const dir of ['up', 'right', 'right', 'right'] as const) {
+        pactEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      clearOuterRuinsAndReturn(pactEng);
+      for (const dir of ['left', 'up', 'up', 'left', 'left', 'up'] as const) {
+        pactEng.handleAction({ type: 'MOVE', direction: dir });
+      }
+      assertEqual(pactEng.getState().currentRoomId, 'room_court_hall', 'ENVOY entered room_court_hall naturally');
+      for (let i = 0; i < 5; i++) {
+        pactEng.handleAction({ type: 'MOVE', direction: 'up' });
+      }
+      pactEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_PATRON_LETTER' });
+      assertEqual(pactEng.getState().endingId, 'SOVEREIGN_PACT', 'natural SOVEREIGN_PACT ending reached via court_inquisitor_01 letter submission');
       assert(pactEng.getState().inventory.includes('world_relic'), 'world_relic still intact after SOVEREIGN_PACT submission');
-      assertEqual(pactEng.getState().silver, 95, 'ENVOY ends with 40 - 15 + 70 = 95 silver');
+      assert(pactEng.getState().silver >= 170, 'ENVOY receives +100 silver reward from court_inquisitor_01');
     },
   },
   {
@@ -3708,7 +4007,8 @@ const tests: Array<{ name: string; run: () => void }> = [
         assertEqual(st.activeHubNpcId, null, `${cfg.npcId} closes Hub menu on submit`);
         assertEqual(st.submittedShardNpcId, cfg.npcId, `submittedShardNpcId = ${cfg.npcId}`);
         assertEqual(st.silver, 10 + cfg.expectedSilverReward, `${cfg.npcId} awards +${cfg.expectedSilverReward} silver`);
-        assertEqual(st.endingId, cfg.expectedEndingId, `${cfg.npcId} sets ending ${cfg.expectedEndingId}`);
+        assertEqual(st.act2Unlocked, true, `${cfg.npcId} unlocks Act 2`);
+        assertEqual(st.endingId, null, `${cfg.npcId} shard submission keeps endingId null in v0.6A`);
         assertEqual(st.convictCleared, cfg.expectedClearedConvict, `${cfg.npcId} convictCleared=${cfg.expectedClearedConvict}`);
         if (cfg.expectedClearedConvict) {
           assertEqual(st.legalStatus, 'CITIZEN', 'CONVICT exonerated to CITIZEN');
@@ -3727,8 +4027,14 @@ const tests: Array<{ name: string; run: () => void }> = [
         );
         assertLastEvent(
           events,
-          { type: 'GAME_ENDED', endingId: cfg.expectedEndingId },
-          `${cfg.npcId} emits GAME_ENDED last`,
+          {
+            type: 'ACT2_UNLOCKED',
+            submittedNpcId: cfg.npcId,
+            legalStatus: cfg.expectedClearedConvict ? 'CITIZEN' : cfg.legalStatus,
+            convictCleared: cfg.expectedClearedConvict,
+            endingVariant: cfg.expectedEndingId,
+          },
+          `${cfg.npcId} emits ACT2_UNLOCKED last without GAME_ENDED`,
         );
       };
 
@@ -4048,18 +4354,22 @@ const tests: Array<{ name: string; run: () => void }> = [
 
           st.player.position = { ...branch.npcPos };
           eng.handleAction({ type: 'MOVE', direction: branch.npcDir });
-          eng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' });
-          assertEqual(st.endingId, branch.expectedEnding, `${raceId}+${classId} unlocked ${branch.codexKey}`);
-          const resolvedCodex =
-            st.endingId === 'SUMMONER_BLADE' && st.filterChoice === 'BREAK'
-              ? 'RULE_BREAKER'
-              : st.endingId;
-          if (resolvedCodex) {
+          const shardEvents = eng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' });
+          assertEqual(st.act2Unlocked, true, `${raceId}+${classId} unlocked Act 2`);
+          assertEqual(st.endingId, null, `${raceId}+${classId} shard submission keeps endingId null`);
+          const unlockEvt = shardEvents.find((e) => e.type === 'ACT2_UNLOCKED');
+          assert(unlockEvt !== undefined && unlockEvt.type === 'ACT2_UNLOCKED', `${raceId}+${classId} emitted ACT2_UNLOCKED`);
+          if (unlockEvt && unlockEvt.type === 'ACT2_UNLOCKED') {
+            assertEqual(unlockEvt.endingVariant, branch.expectedEnding, `${raceId}+${classId} Act 2 variant ${branch.codexKey}`);
+            const resolvedCodex =
+              unlockEvt.endingVariant === 'SUMMONER_BLADE' && st.filterChoice === 'BREAK'
+                ? 'RULE_BREAKER'
+                : unlockEvt.endingVariant;
             unlockedCodex.add(resolvedCodex);
           }
         }
       }
-      assertEqual(unlockedCodex.size, 4, 'all 4 Codex branches unlocked across the 9 builds');
+      assertEqual(unlockedCodex.size, 4, 'all 4 Act 2 transition branches unlocked across the 9 builds');
     },
   },
   {
@@ -4140,6 +4450,976 @@ const tests: Array<{ name: string; run: () => void }> = [
         'BUG-04: BREAK relic at full HP in Hub still activates Clarity buff',
       );
       assertEqual(breakState.player.maxHp, oldMaxHp + 15, 'BUG-04: BREAK relic grants +15 Max HP');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: Act 2 two-way gates (room_market_street <-> room_court_hall & room_abandoned_border <-> room_outer_ruins), 0-turn locks, and reset cleanup',
+    run: () => {
+      // 1. Before act2Unlocked: room_market_street (3, 0) locks with COURT_HALL_UNSUMMONED (0 turns, preserves riposte/guard)
+      const eng = new GameEngine('human', 'iron_vanguard');
+      const st = eng.getState();
+      st.filterChoice = 'BREAK';
+      st.legalStatus = 'CITIZEN';
+      st.currentRoomId = 'room_market_street';
+      st.player.roomId = 'room_market_street';
+      st.player.position = { x: 3, y: 1 };
+      st.isRiposteReady = true;
+      st.isGuardingFromWait = true;
+
+      const courtLockedEvents = eng.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(
+        JSON.stringify(courtLockedEvents),
+        JSON.stringify([{ type: 'GATE_LOCKED', roomId: 'room_market_street', reason: 'COURT_HALL_UNSUMMONED' }]),
+        'room_market_street (3,0) returns COURT_HALL_UNSUMMONED before act2Unlocked',
+      );
+      assertEqual(st.currentRoomId, 'room_market_street', 'player remains in room_market_street');
+      assertEqual(st.isRiposteReady, true, 'COURT_HALL_UNSUMMONED is 0-turn and preserves isRiposteReady');
+      assertEqual(st.isGuardingFromWait, true, 'COURT_HALL_UNSUMMONED preserves isGuardingFromWait');
+
+      // CONVICT & OUTLAW remain barred from court hall even if act2Unlocked === true
+      st.act2Unlocked = true;
+      st.legalStatus = 'CONVICT';
+      const convictBarred = eng.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(
+        JSON.stringify(convictBarred),
+        JSON.stringify([{ type: 'GATE_LOCKED', roomId: 'room_market_street', reason: 'CONVICT_BARRED' }]),
+        'CONVICT barred from room_court_hall',
+      );
+      st.legalStatus = 'OUTLAW';
+      const outlawBarred = eng.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(
+        JSON.stringify(outlawBarred),
+        JSON.stringify([{ type: 'GATE_LOCKED', roomId: 'room_market_street', reason: 'OUTLAW_LOCKDOWN' }]),
+        'OUTLAW barred from room_court_hall',
+      );
+
+      // CITIZEN enters room_court_hall (8x8) at (3, 6), emits ambient once, and returns via South gate (3, 7) -> (3, 1)
+      st.legalStatus = 'CITIZEN';
+      const enterCourtEvents = eng.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(st.currentRoomId, 'room_court_hall', 'CITIZEN enters room_court_hall');
+      assertEqual(getRoomGridSize('room_court_hall'), 8, 'room_court_hall is 8x8');
+      assertEqual(JSON.stringify(st.player.position), JSON.stringify({ x: 3, y: 6 }), 'spawns at (3, 6)');
+      assert(
+        enterCourtEvents.some((e) => e.type === 'ROOM_CHANGED' && e.toRoomId === 'room_court_hall'),
+        'ROOM_CHANGED emitted for room_court_hall',
+      );
+      assert(
+        enterCourtEvents.some((e) => e.type === 'ROOM_AMBIENT_OBSERVED' && e.roomId === 'room_court_hall'),
+        'ROOM_AMBIENT_OBSERVED emitted on first entry to room_court_hall',
+      );
+
+      const leaveCourtEvents = eng.handleAction({ type: 'MOVE', direction: 'down' });
+      assertEqual(st.currentRoomId, 'room_market_street', 'South gate (3,7) returns to room_market_street');
+      assertEqual(JSON.stringify(st.player.position), JSON.stringify({ x: 3, y: 1 }), 'returns at (3, 1)');
+      assert(leaveCourtEvents.some((e) => e.type === 'ROOM_CHANGED'), 'ROOM_CHANGED emitted on return');
+
+      // Re-entry does not duplicate ROOM_AMBIENT_OBSERVED
+      const reenterCourt = eng.handleAction({ type: 'MOVE', direction: 'up' });
+      assert(
+        !reenterCourt.some((e) => e.type === 'ROOM_AMBIENT_OBSERVED'),
+        'room_court_hall ambient does not duplicate on second visit',
+      );
+
+      // 2. room_abandoned_border (9, 4) locks with OUTER_RUINS_LOCKED (0-turn, no AI movement) before act2Unlocked
+      const ruinsEng = new GameEngine('human', 'iron_vanguard');
+      const rs = ruinsEng.getState();
+      rs.filterChoice = 'KEEP';
+      rs.legalStatus = 'OUTLAW';
+      rs.currentRoomId = 'room_abandoned_border';
+      rs.player.roomId = 'room_abandoned_border';
+      rs.player.position = { x: 8, y: 4 };
+      rs.isRiposteReady = true;
+      const patrolPosBefore = { ...getEntity(ruinsEng, 'border_patrol_01').position };
+
+      const ruinsLocked = ruinsEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(
+        JSON.stringify(ruinsLocked),
+        JSON.stringify([{ type: 'GATE_LOCKED', roomId: 'room_abandoned_border', reason: 'OUTER_RUINS_LOCKED' }]),
+        'room_abandoned_border (9,4) returns OUTER_RUINS_LOCKED before act2Unlocked',
+      );
+      assertEqual(rs.isRiposteReady, true, 'OUTER_RUINS_LOCKED is 0-turn');
+      assertEqual(
+        JSON.stringify(getEntity(ruinsEng, 'border_patrol_01').position),
+        JSON.stringify(patrolPosBefore),
+        'OUTER_RUINS_LOCKED does not advance border AI',
+      );
+
+      // Unlocked for KEEP + OUTLAW -> enters room_outer_ruins (10x10) at (1, 4) and triggers Turn 0 AI
+      rs.act2Unlocked = true;
+      const enterRuins = ruinsEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(rs.currentRoomId, 'room_outer_ruins', 'OUTLAW/KEEP enters room_outer_ruins after Act 2 unlock');
+      assertEqual(getRoomGridSize('room_outer_ruins'), 10, 'room_outer_ruins is 10x10');
+      assertEqual(JSON.stringify(rs.player.position), JSON.stringify({ x: 1, y: 4 }), 'spawns at (1, 4)');
+      assert(
+        enterRuins.some((e) => e.type === 'ROOM_AMBIENT_OBSERVED' && e.roomId === 'room_outer_ruins'),
+        'ROOM_AMBIENT_OBSERVED emitted on first entry to room_outer_ruins',
+      );
+      assertEqual(
+        JSON.stringify(getEntity(ruinsEng, 'ruin_sentinel_01').position),
+        JSON.stringify({ x: 6, y: 4 }),
+        'Turn 0 AI moves ruin_sentinel_01 from (7,4) to (6,4) upon entry',
+      );
+
+      // Return West gate (0, 4) -> room_abandoned_border (8, 4)
+      ruinsEng.handleAction({ type: 'MOVE', direction: 'left' });
+      assertEqual(rs.currentRoomId, 'room_abandoned_border', 'West gate (0,4) returns to room_abandoned_border');
+      assertEqual(JSON.stringify(rs.player.position), JSON.stringify({ x: 8, y: 4 }), 'returns at (8, 4)');
+
+      // 3. reset() & setBuildAndReset() clear all 5 Act 2 state fields
+      rs.activeRuneTrap = { roomId: 'room_outer_ruins', position: { x: 2, y: 4 }, remainingTurns: 3, damage: 14 };
+      rs.decodedRuneSourceIds = ['world_relic', 'border_stele_200'];
+      rs.hunterDeliveredLetter = true;
+      rs.submittedLetterNpcId = 'sanctum_agent_01';
+
+      ruinsEng.reset();
+      const afterReset = ruinsEng.getState();
+      assertEqual(afterReset.act2Unlocked, false, 'reset clears act2Unlocked');
+      assertEqual(afterReset.activeRuneTrap, null, 'reset clears activeRuneTrap');
+      assertEqual(afterReset.decodedRuneSourceIds.length, 0, 'reset clears decodedRuneSourceIds');
+      assertEqual(afterReset.hunterDeliveredLetter, false, 'reset clears hunterDeliveredLetter');
+      assertEqual(afterReset.submittedLetterNpcId, null, 'reset clears submittedLetterNpcId');
+
+      afterReset.act2Unlocked = true;
+      afterReset.decodedRuneSourceIds = ['ruin_rune_tablet'];
+      afterReset.hunterDeliveredLetter = true;
+      afterReset.submittedLetterNpcId = 'court_inquisitor_01';
+      ruinsEng.setBuildAndReset('beastkin', 'runecaster');
+      const afterBuildReset = ruinsEng.getState();
+      assertEqual(afterBuildReset.selectedRaceId, 'beastkin', 'setBuildAndReset applies beastkin');
+      assertEqual(afterBuildReset.selectedClassId, 'runecaster', 'setBuildAndReset applies runecaster');
+      assertEqual(afterBuildReset.act2Unlocked, false, 'setBuildAndReset clears act2Unlocked');
+      assertEqual(afterBuildReset.activeRuneTrap, null, 'setBuildAndReset clears activeRuneTrap');
+      assertEqual(afterBuildReset.decodedRuneSourceIds.length, 0, 'setBuildAndReset clears decodedRuneSourceIds');
+      assertEqual(afterBuildReset.hunterDeliveredLetter, false, 'setBuildAndReset clears hunterDeliveredLetter');
+      assertEqual(afterBuildReset.submittedLetterNpcId, null, 'setBuildAndReset clears submittedLetterNpcId');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: Build 4x4 stat matrix (16 builds, 0 DEF), beastkin predator_instinct (<50% HP -> +5 DMG), and runecaster Rune Trap lifecycle (4 turns, 14 DMG, replacement, room-clear, hostile-only)',
+    run: () => {
+      // 1. All 16 Race x Class combinations instantiate with exact maxHp & effectiveAttack
+      const raceStats: Record<RaceId, { hp: number; atk: number }> = {
+        human: { hp: 0, atk: 0 },
+        dark_elf: { hp: -10, atk: 2 },
+        undead_outsider: { hp: 20, atk: -1 },
+        beastkin: { hp: 5, atk: 1 },
+      };
+      const classStats: Record<ClassId, { hp: number; atk: number }> = {
+        brawler: { hp: 0, atk: 1 },
+        iron_vanguard: { hp: 15, atk: -1 },
+        spellblade: { hp: -5, atk: 3 },
+        runecaster: { hp: 0, atk: 0 },
+      };
+      let buildCount = 0;
+      for (const raceId of Object.keys(raceStats) as RaceId[]) {
+        for (const classId of Object.keys(classStats) as ClassId[]) {
+          const bEng = new GameEngine(raceId, classId);
+          const bs = bEng.getState();
+          assertEqual(
+            bs.player.maxHp,
+            100 + raceStats[raceId].hp + classStats[classId].hp,
+            `${raceId}+${classId} maxHp`,
+          );
+          assertEqual(
+            bEng.getEffectiveAttack(bs.player),
+            15 + raceStats[raceId].atk + classStats[classId].atk,
+            `${raceId}+${classId} effectiveAttack`,
+          );
+          buildCount++;
+        }
+      }
+      assertEqual(buildCount, 16, 'all 16 Race x Class builds verified');
+
+      // 2. beastkin predator_instinct: strictly <50% HP adds +5 DMG & stacks with combo_strike
+      const bkEng = new GameEngine('beastkin', 'brawler'); // 105 HP, 17 ATK
+      const bkState = bkEng.getState();
+      bkState.currentRoomId = 'room_outpost';
+      bkState.player.roomId = 'room_outpost';
+      const patrol = getEntity(bkEng, 'patrol_01'); // maxHp = 50
+      patrol.position = { x: 4, y: 3 };
+      bkState.player.position = { x: 3, y: 3 };
+
+      // Boundary: exact 50% (25 / 50) must NOT trigger predator_instinct
+      patrol.hp = 25;
+      const halfHpEvents = bkEng.handleAction({ type: 'MOVE', direction: 'right' });
+      const halfHit = halfHpEvents.find((e) => e.type === 'ATTACKED');
+      assert(halfHit !== undefined && halfHit.type === 'ATTACKED', 'ATTACKED emitted at 50% HP');
+      if (halfHit && halfHit.type === 'ATTACKED') {
+        assertEqual(halfHit.damage, 17, 'exact 50% HP does not trigger predator_instinct');
+        assertEqual(halfHit.predatorInstinctBonus, undefined, 'no predatorInstinctBonus at 50% HP');
+      }
+
+      // Strictly below 50% (24 / 50) on 2nd consecutive hit -> 17 base + 6 combo_strike + 5 predator_instinct = 28!
+      patrol.hp = 24;
+      const lowHpEvents = bkEng.handleAction({ type: 'MOVE', direction: 'right' });
+      const lowHit = lowHpEvents.find((e) => e.type === 'ATTACKED');
+      assert(lowHit !== undefined && lowHit.type === 'ATTACKED', 'ATTACKED emitted at <50% HP');
+      if (lowHit && lowHit.type === 'ATTACKED') {
+        assertEqual(lowHit.predatorInstinctBonus, 5, 'predatorInstinctBonus = 5 when target.hp * 2 < maxHp');
+        assertEqual(lowHit.triggeredTraitId, 'combo_strike', 'stacks cleanly with combo_strike');
+        assertEqual(lowHit.damage, 28, '17 ATK + 6 combo_strike + 5 predator_instinct = 28');
+      }
+
+      // Non-beastkin control at <50% HP gets 0 predatorInstinctBonus
+      const humEng = new GameEngine('human', 'brawler');
+      const humPatrol = getEntity(humEng, 'patrol_01');
+      humPatrol.position = { x: 4, y: 3 };
+      humPatrol.hp = 24;
+      humEng.getState().player.position = { x: 3, y: 3 };
+      const humEvents = humEng.handleAction({ type: 'MOVE', direction: 'right' });
+      const humHit = humEvents.find((e) => e.type === 'ATTACKED');
+      if (humHit && humHit.type === 'ATTACKED') {
+        assertEqual(humHit.damage, 16, 'human+brawler deals plain 16 DMG at <50% HP');
+        assertEqual(humHit.predatorInstinctBonus, undefined, 'human gets no predatorInstinctBonus');
+      }
+
+      // 3. runecaster WAIT Rune Trap lifecycle: place (4 turns, 14 DMG), countdown, expire, replace, room-clear, trigger & peaceful exclusion
+      const rcEng = new GameEngine('human', 'runecaster');
+      const rcState = rcEng.getState();
+      // Remove patrol_01 for clean countdown test
+      rcState.entities = rcState.entities.filter((e) => e.roomId !== 'room_outpost');
+      rcState.player.position = { x: 2, y: 3 };
+
+      const placeEvents = rcEng.handleAction({ type: 'WAIT' });
+      assert(
+        placeEvents.some(
+          (e) =>
+            e.type === 'RUNE_TRAP_PLACED' &&
+            e.position.x === 2 &&
+            e.position.y === 3 &&
+            e.remainingTurns === 4 &&
+            e.damage === 14,
+        ),
+        'runecaster WAIT emits RUNE_TRAP_PLACED (4 turns, 14 DMG)',
+      );
+      assertEqual(rcState.activeRuneTrap?.remainingTurns, 4, 'trap keeps 4 remainingTurns immediately after placement turn');
+
+      // Snapshot clone check: moving away must not mutate trap position or emitted event position
+      const placedEvt = placeEvents.find((e) => e.type === 'RUNE_TRAP_PLACED');
+      rcEng.handleAction({ type: 'MOVE', direction: 'right' }); // Turn 1 decay: 4 -> 3
+      assertEqual(rcState.activeRuneTrap?.remainingTurns, 3, 'trap decays 4 -> 3 on Turn 1');
+      if (placedEvt && placedEvt.type === 'RUNE_TRAP_PLACED') {
+        assertEqual(placedEvt.position.x, 2, 'RUNE_TRAP_PLACED position is cloned snapshot');
+      }
+
+      // Replacing trap via WAIT overwrites old trap without RUNE_TRAP_EXPIRED
+      const replaceEvents = rcEng.handleAction({ type: 'WAIT' });
+      assert(!replaceEvents.some((e) => e.type === 'RUNE_TRAP_EXPIRED'), 'replacement does not emit RUNE_TRAP_EXPIRED');
+      assertEqual(rcState.activeRuneTrap?.position.x, 3, 'new trap placed at (3, 3)');
+      assertEqual(rcState.activeRuneTrap?.remainingTurns, 4, 'new trap starts fresh at 4 turns');
+
+      // Countdown 4 -> 3 -> 2 -> 1 -> 0 emits RUNE_TRAP_EXPIRED
+      rcEng.handleAction({ type: 'MOVE', direction: 'left' }); // 3
+      rcEng.handleAction({ type: 'MOVE', direction: 'right' }); // 2
+      rcEng.handleAction({ type: 'MOVE', direction: 'left' }); // 1
+      const expireEvents = rcEng.handleAction({ type: 'MOVE', direction: 'right' }); // 0
+      assertEqual(rcState.activeRuneTrap, null, 'trap cleared upon expiry');
+      assert(
+        expireEvents.some((e) => e.type === 'RUNE_TRAP_EXPIRED' && e.position.x === 3 && e.position.y === 3),
+        'RUNE_TRAP_EXPIRED emitted at trap position on 4th subsequent turn',
+      );
+
+      // Room change silently clears trap without RUNE_TRAP_EXPIRED
+      rcState.player.position = { x: 6, y: 3 };
+      rcEng.handleAction({ type: 'WAIT' });
+      assert(rcState.activeRuneTrap !== null, 'trap placed before door');
+      const doorEvents = rcEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(rcState.currentRoomId, 'room_depot', 'entered room_depot');
+      assertEqual(rcState.activeRuneTrap, null, 'room change silently clears activeRuneTrap');
+      assert(!doorEvents.some((e) => e.type === 'RUNE_TRAP_EXPIRED'), 'room change does not emit RUNE_TRAP_EXPIRED');
+
+      // Hostile enemy stepping onto trap triggers 14 DMG + lethal defeat & imperialRecord
+      const trapCombatEng = new GameEngine('beastkin', 'runecaster');
+      const tcState = trapCombatEng.getState();
+      const tcPatrol = getEntity(trapCombatEng, 'patrol_01');
+      tcPatrol.position = { x: 5, y: 3 };
+      tcPatrol.hp = 14;
+      tcPatrol.provoked = true;
+      tcState.player.position = { x: 4, y: 3 };
+      trapCombatEng.handleAction({ type: 'WAIT' }); // places trap at (4, 3); patrol hits player from (5,3)
+      // Step left to (3, 3) -> patrol moves (5, 3) -> (4, 3) onto trap and dies!
+      const triggerEvents = trapCombatEng.handleAction({ type: 'MOVE', direction: 'left' });
+      assert(
+        triggerEvents.some(
+          (e) =>
+            e.type === 'RUNE_TRAP_TRIGGERED' &&
+            e.entityId === 'patrol_01' &&
+            e.damage === 14 &&
+            e.targetRemainingHp === 0 &&
+            e.position.x === 4 &&
+            e.position.y === 3,
+        ),
+        'hostile enemy stepping on trap triggers RUNE_TRAP_TRIGGERED (14 DMG, lethal)',
+      );
+      assertEqual(tcState.activeRuneTrap, null, 'trap consumed on trigger');
+      assert(triggerEvents.some((e) => e.type === 'ENTITY_DIED' && e.entityId === 'patrol_01'), 'lethal trap emits ENTITY_DIED');
+      assertEqual(tcState.imperialRecord.guardsKilled, 1, 'lethal trap kill on empire_guard increments guardsKilled');
+
+      // Peaceful BREAK border_patrol_01 (CITIZEN) moving onto Rune Trap does NOT trigger it
+      const peaceEng = new GameEngine('human', 'runecaster');
+      const ps = peaceEng.getState();
+      ps.filterChoice = 'BREAK';
+      ps.legalStatus = 'CITIZEN';
+      ps.currentRoomId = 'room_abandoned_border';
+      ps.player.roomId = 'room_abandoned_border';
+      ps.player.position = { x: 1, y: 8 };
+      const bp = getEntity(peaceEng, 'border_patrol_01');
+      const d1 = getEntity(peaceEng, 'ruin_deserter_01');
+      bp.position = { x: 3, y: 3 };
+      d1.position = { x: 5, y: 3 };
+      ps.activeRuneTrap = { roomId: 'room_abandoned_border', position: { x: 4, y: 3 }, remainingTurns: 4, damage: 14 };
+      const peaceEvents = peaceEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assert(
+        !peaceEvents.some((e) => e.type === 'RUNE_TRAP_TRIGGERED' && e.entityId === 'border_patrol_01'),
+        'peaceful BREAK border_patrol_01 does not trigger Rune Trap',
+      );
+      assert(ps.activeRuneTrap !== null, 'trap remains armed after peaceful border_patrol passes over it');
+
+      // Non-runecaster WAIT does not place trap
+      const nonRc = new GameEngine('beastkin', 'brawler');
+      const nonRcWait = nonRc.handleAction({ type: 'WAIT' });
+      assertEqual(nonRc.getState().activeRuneTrap, null, 'non-runecaster WAIT never places trap');
+      assert(!nonRcWait.some((e) => e.type === 'RUNE_TRAP_PLACED'), 'non-runecaster emits no RUNE_TRAP_PLACED');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: runecaster Rune Lore Decoding (INSPECT_RELIC 0-turn, dark_elf 1/turn cap, stele & tablet deepRead), 0-turn Act 2 objects, and QA-1 ENVOY demotion',
+    run: () => {
+      // 1. INSPECT_RELIC: 0-turn, +5 lucidity once in UNDECIDED, stacks with dark_elf max 1/turn, triggers threshold >= 70
+      const rcEng = new GameEngine('dark_elf', 'runecaster');
+      const st = rcEng.getState();
+      st.activeRuneTrap = { roomId: 'room_outpost', position: { x: 2, y: 3 }, remainingTurns: 4, damage: 14 };
+      const patrolPosBefore = { ...getEntity(rcEng, 'patrol_01').position };
+
+      const inspectRelicEvents = rcEng.handleAction({ type: 'INSPECT_RELIC' });
+      assertEqual(st.lucidity, 8, 'dark_elf + runecaster INSPECT_RELIC adds 5 + 3 = 8 lucidity on fresh turn');
+      assert(st.decodedRuneSourceIds.includes('world_relic'), 'world_relic recorded in decodedRuneSourceIds');
+      assert(
+        inspectRelicEvents.some(
+          (e) => e.type === 'RUNE_LORE_DECODED' && e.sourceId === 'world_relic' && e.lucidityGain === 5 && e.deepRead === false,
+        ),
+        'RUNE_LORE_DECODED emitted for world_relic',
+      );
+      assertEqual(st.activeRuneTrap.remainingTurns, 4, 'INSPECT_RELIC is 0-turn and does not decay activeRuneTrap');
+      assertEqual(
+        JSON.stringify(getEntity(rcEng, 'patrol_01').position),
+        JSON.stringify(patrolPosBefore),
+        'INSPECT_RELIC does not advance AI',
+      );
+
+      // Second INSPECT_RELIC is rejected
+      assertEqual(rcEng.handleAction({ type: 'INSPECT_RELIC' }).length, 0, 'world_relic cannot be decoded twice');
+
+      // Same-turn 0-turn border_stele_200 read with dark_elf must NOT grant a second +3 keen_sight bonus!
+      st.currentRoomId = 'room_abandoned_border';
+      st.player.roomId = 'room_abandoned_border';
+      st.player.position = { x: 2, y: 4 }; // adjacent to border_stele_200 at (3, 4)
+      const steleSameTurnEvents = rcEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(
+        st.lucidity,
+        13,
+        'dark_elf + runecaster same-turn 0-turn stele decode adds only +5 (8 -> 13), preserving max 1 keen_sight/turn',
+      );
+      assert(
+        steleSameTurnEvents.some((e) => e.type === 'OBJECT_INSPECTED' && e.entityId === 'border_stele_200'),
+        'OBJECT_INSPECTED emitted for border_stele_200',
+      );
+      assert(
+        steleSameTurnEvents.some(
+          (e) => e.type === 'RUNE_LORE_DECODED' && e.sourceId === 'border_stele_200' && e.lucidityGain === 5 && e.deepRead === false,
+        ),
+        'RUNE_LORE_DECODED emitted once for border_stele_200',
+      );
+
+      // Crossing >= 70 via INSPECT_RELIC triggers FILTER_THRESHOLD_REACHED
+      const threshEng = new GameEngine('human', 'runecaster');
+      threshEng.debugAddLucidity(66);
+      const threshEvents = threshEng.handleAction({ type: 'INSPECT_RELIC' });
+      assertEqual(threshEng.getState().lucidity, 71, 'lucidity 66 + 5 = 71');
+      assertEqual(threshEng.getState().pendingFilterChoice, true, 'INSPECT_RELIC opens pendingFilterChoice at >= 70');
+      assert(threshEvents.some((e) => e.type === 'FILTER_THRESHOLD_REACHED'), 'FILTER_THRESHOLD_REACHED emitted');
+
+      // INSPECT_RELIC rejected in KEEP, BREAK, and for non-runecaster
+      const keepRc = new GameEngine('human', 'runecaster');
+      keepRc.getState().filterChoice = 'KEEP';
+      assertEqual(keepRc.handleAction({ type: 'INSPECT_RELIC' }).length, 0, 'INSPECT_RELIC blocked in KEEP');
+      keepRc.getState().filterChoice = 'BREAK';
+      assertEqual(keepRc.handleAction({ type: 'INSPECT_RELIC' }).length, 0, 'INSPECT_RELIC blocked in BREAK');
+      const nonRc = new GameEngine('human', 'brawler');
+      assertEqual(nonRc.handleAction({ type: 'INSPECT_RELIC' }).length, 0, 'INSPECT_RELIC blocked for non-runecaster');
+
+      // 2. 0-turn archaeological objects: conscription_warrant (room_court_hall (5,4)) & ruin_rune_tablet (room_outer_ruins (8,7))
+      const objEng = new GameEngine('beastkin', 'runecaster');
+      const os = objEng.getState();
+      os.filterChoice = 'BREAK';
+      os.legalStatus = 'CITIZEN';
+      os.currentRoomId = 'room_court_hall';
+      os.player.roomId = 'room_court_hall';
+      os.player.position = { x: 4, y: 4 }; // left of conscription_warrant at (5, 4)
+
+      const warrantEvents = objEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(
+        JSON.stringify(warrantEvents),
+        JSON.stringify([
+          {
+            type: 'OBJECT_INSPECTED',
+            entityId: 'conscription_warrant',
+            roomId: 'room_court_hall',
+            position: { x: 5, y: 4 },
+          },
+        ]),
+        'conscription_warrant emits 0-turn OBJECT_INSPECTED cleanly',
+      );
+      assertEqual(JSON.stringify(os.player.position), JSON.stringify({ x: 4, y: 4 }), 'player stays on adjacent tile');
+
+      // ruin_rune_tablet deepRead for runecaster in BREAK & KEEP (0 lucidityGain, deepRead: true, 0 turns!)
+      os.currentRoomId = 'room_outer_ruins';
+      os.player.roomId = 'room_outer_ruins';
+      os.player.position = { x: 7, y: 7 }; // left of ruin_rune_tablet at (8, 7)
+      const sentinelBefore = { ...getEntity(objEng, 'ruin_sentinel_01').position };
+
+      const tabletBreakEvents = objEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assert(
+        tabletBreakEvents.some((e) => e.type === 'OBJECT_INSPECTED' && e.entityId === 'ruin_rune_tablet'),
+        'ruin_rune_tablet emits OBJECT_INSPECTED in BREAK',
+      );
+      assert(
+        tabletBreakEvents.some(
+          (e) =>
+            e.type === 'RUNE_LORE_DECODED' &&
+            e.sourceId === 'ruin_rune_tablet' &&
+            e.lucidityGain === 0 &&
+            e.deepRead === true &&
+            e.position?.x === 8 &&
+            e.position?.y === 7,
+        ),
+        'runecaster deepRead emits RUNE_LORE_DECODED (deepRead: true, lucidityGain: 0) in BREAK',
+      );
+      assertEqual(
+        JSON.stringify(getEntity(objEng, 'ruin_sentinel_01').position),
+        JSON.stringify(sentinelBefore),
+        'ruin_rune_tablet inspection is 0-turn and does not move ruin_sentinel_01',
+      );
+
+      // In KEEP, runecaster still gets deepRead without breaking KEEP or changing lucidity
+      os.filterChoice = 'KEEP';
+      os.lucidity = 70;
+      const tabletKeepEvents = objEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(os.filterChoice, 'KEEP', 'KEEP remains locked after tablet deepRead');
+      assertEqual(os.lucidity, 70, 'KEEP lucidity unchanged after tablet deepRead');
+      assert(
+        tabletKeepEvents.some(
+          (e) => e.type === 'RUNE_LORE_DECODED' && e.sourceId === 'ruin_rune_tablet' && e.deepRead === true && e.lucidityGain === 0,
+        ),
+        'runecaster deepRead works in KEEP',
+      );
+
+      // Non-runecaster reading ruin_rune_tablet gets only OBJECT_INSPECTED
+      const nonRcTablet = new GameEngine('beastkin', 'brawler');
+      const nts = nonRcTablet.getState();
+      nts.filterChoice = 'BREAK';
+      nts.currentRoomId = 'room_outer_ruins';
+      nts.player.roomId = 'room_outer_ruins';
+      nts.player.position = { x: 7, y: 7 };
+      const nonRcTabletEvents = nonRcTablet.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(nonRcTabletEvents.length, 1, 'non-runecaster gets only OBJECT_INSPECTED');
+      assertEqual(nonRcTabletEvents[0].type, 'OBJECT_INSPECTED', 'single OBJECT_INSPECTED event');
+
+      // 3. QA-1: ENVOY activating world_relic in BREAK applies relic_clarity, demotes to CITIZEN, emits ENVOY_DEMOTED
+      const envoyEng = new GameEngine('human', 'brawler');
+      const es = envoyEng.getState();
+      es.filterChoice = 'BREAK';
+      es.legalStatus = 'ENVOY';
+      es.currentRoomId = 'room_market_street';
+      es.player.roomId = 'room_market_street';
+      es.player.position = { x: 4, y: 4 };
+      const maxHpBefore = es.player.maxHp;
+      const atkBefore = envoyEng.getEffectiveAttack(es.player);
+
+      const demoteEvents = envoyEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assert(!es.inventory.includes('world_relic'), 'world_relic consumed on BREAK activation');
+      assertEqual(es.player.maxHp, maxHpBefore + 15, 'relic_clarity grants +15 Max HP');
+      assertEqual(envoyEng.getEffectiveAttack(es.player), atkBefore + 5, 'relic_clarity grants +5 ATK');
+      assertEqual(es.legalStatus, 'CITIZEN', 'QA-1: ENVOY demoted to CITIZEN when consuming world_relic');
+      assert(
+        demoteEvents.some((e) => e.type === 'ENVOY_DEMOTED' && e.newStatus === 'CITIZEN'),
+        'QA-1: ENVOY_DEMOTED emitted with newStatus CITIZEN',
+      );
+
+      // Control: CITIZEN activating world_relic does NOT emit ENVOY_DEMOTED
+      const citEng = new GameEngine('human', 'brawler');
+      citEng.getState().filterChoice = 'BREAK';
+      citEng.getState().legalStatus = 'CITIZEN';
+      const citRelicEvents = citEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assert(!citRelicEvents.some((e) => e.type === 'ENVOY_DEMOTED'), 'CITIZEN does not emit ENVOY_DEMOTED');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: room_outer_ruins multi-faction AI (exact 3-4 turn KEEP rescue cadence, 6/6 full-bag drop, Turn 5 SANCTUM_HUNTER_FALLEN anti-soft-lock, KEEP betrayal, BREAK combat, and ruin_sentinel imperialRecord immunity)',
+    run: () => {
+      // 1. Exact Turn 0 -> Turn 4 KEEP rescue cadence (75 -> 58 -> 41 -> 24 -> TALK -> 7 -> Turn 5 death without duplicate letter)
+      const keepEng = new GameEngine('human', 'brawler');
+      const ks = keepEng.getState();
+      ks.filterChoice = 'KEEP';
+      ks.legalStatus = 'OUTLAW';
+      ks.act2Unlocked = true;
+      ks.currentRoomId = 'room_abandoned_border';
+      ks.player.roomId = 'room_abandoned_border';
+      ks.player.position = { x: 8, y: 4 };
+
+      // Turn 0: Enter room_outer_ruins at (1, 4)
+      keepEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(ks.currentRoomId, 'room_outer_ruins', 'entered room_outer_ruins');
+      const sentinel = getEntity(keepEng, 'ruin_sentinel_01');
+      const hunter = getEntity(keepEng, 'sanctum_hunter_01');
+      assertEqual(JSON.stringify(sentinel.position), JSON.stringify({ x: 6, y: 4 }), 'Turn 0: sentinel advances (7,4)->(6,4)');
+      assertEqual(sentinel.hp, 92, 'Turn 0: hunter strikes adjacent sentinel (105 -> 92)');
+      assertEqual(hunter.hp, 75, 'Turn 0: hunter still at 75 HP');
+
+      // Turn 1 -> (2, 4): hunter 75 -> 58
+      keepEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(hunter.hp, 58, 'Turn 1: hunter 75 -> 58');
+      assertEqual(sentinel.hp, 79, 'Turn 1: sentinel 92 -> 79');
+
+      // Turn 2 -> (3, 4): hunter 58 -> 41
+      keepEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(hunter.hp, 41, 'Turn 2: hunter 58 -> 41');
+      assertEqual(sentinel.hp, 66, 'Turn 2: sentinel 79 -> 66');
+
+      // Turn 3 -> (4, 4): hunter 41 -> 24
+      keepEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(hunter.hp, 24, 'Turn 3: hunter 41 -> 24');
+      assertEqual(sentinel.hp, 53, 'Turn 3: sentinel 66 -> 53');
+
+      // Turn 4: step right -> TALK hunter at (5, 4) -> receives noble_patron_letter & clears dropItemId
+      const talkEvents = keepEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(ks.hunterDeliveredLetter, true, 'Turn 4: hunterDeliveredLetter = true');
+      assert(ks.inventory.includes('noble_patron_letter'), 'Turn 4: noble_patron_letter added to inventory');
+      assertEqual(hunter.dropItemId, undefined, 'Turn 4: hunter.dropItemId cleared to prevent duplication');
+      assert(
+        talkEvents.some((e) => e.type === 'DIALOGUE_SPOKEN' && e.entityId === 'sanctum_hunter_01' && e.isRescueTalk === true),
+        'Turn 4: DIALOGUE_SPOKEN (isRescueTalk: true) emitted',
+      );
+      assert(
+        talkEvents.some(
+          (e) => e.type === 'PATRON_LETTER_RECEIVED' && e.fromEntityId === 'sanctum_hunter_01' && e.addedToInventory === true,
+        ),
+        'Turn 4: PATRON_LETTER_RECEIVED emitted',
+      );
+      assertEqual(hunter.hp, 7, 'Turn 4 AI: sentinel drops hunter 24 -> 7');
+
+      // Turn 5: hunter falls to sentinel -> must NOT drop duplicate noble_patron_letter or emit SANCTUM_HUNTER_FALLEN
+      const turn5Events = keepEng.handleAction({ type: 'WAIT' });
+      assert(turn5Events.some((e) => e.type === 'ENTITY_DIED' && e.entityId === 'sanctum_hunter_01'), 'Turn 5: hunter dies');
+      assert(
+        !turn5Events.some((e) => e.type === 'ITEM_DROPPED' && e.itemId === 'noble_patron_letter'),
+        'Turn 5: delivered letter is never duplicated on hunter death',
+      );
+      assert(
+        !turn5Events.some((e) => e.type === 'SANCTUM_HUNTER_FALLEN'),
+        'Turn 5: SANCTUM_HUNTER_FALLEN not emitted after letter was already handed over',
+      );
+
+      // 2. Full-bag 6/6 KEEP TALK drops noble_patron_letter onto adjacent floor tile + INVENTORY_FULL
+      const fullBagEng = new GameEngine('human', 'brawler');
+      const fbs = fullBagEng.getState();
+      fbs.filterChoice = 'KEEP';
+      fbs.currentRoomId = 'room_outer_ruins';
+      fbs.player.roomId = 'room_outer_ruins';
+      fbs.player.position = { x: 4, y: 4 };
+      fbs.inventory = ['world_relic', 'healing_tonic', 'healing_tonic', 'healing_tonic', 'healing_tonic', 'healing_tonic'];
+      const fbEvents = fullBagEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(fbs.inventory.length, 6, 'inventory remains capped at 6/6');
+      assert(!fbs.inventory.includes('noble_patron_letter'), 'letter not crammed into full 6/6 bag');
+      assert(fbEvents.some((e) => e.type === 'INVENTORY_FULL' && e.maxSlots === 6), 'INVENTORY_FULL emitted');
+      assert(
+        fbEvents.some(
+          (e) => e.type === 'PATRON_LETTER_RECEIVED' && e.fromEntityId === 'sanctum_hunter_01' && e.addedToInventory === false,
+        ),
+        'PATRON_LETTER_RECEIVED (addedToInventory: false) emitted',
+      );
+      assert(
+        fbs.groundItems.some((g) => g.roomId === 'room_outer_ruins' && g.itemId === 'noble_patron_letter'),
+        'noble_patron_letter dropped onto adjacent floor tile',
+      );
+
+      // 3. KEEP betrayal & KEEP world_relic ally safety
+      const betrayEng = new GameEngine('human', 'brawler');
+      const bs = betrayEng.getState();
+      bs.filterChoice = 'KEEP';
+      bs.currentRoomId = 'room_outer_ruins';
+      bs.player.roomId = 'room_outer_ruins';
+      bs.player.position = { x: 4, y: 4 };
+      // Before provocation, KEEP world_relic skips peaceful sanctum_hunter_01 (dist 1) and strikes ruin_sentinel_01 (dist 3)!
+      const relicEvents = betrayEng.handleAction({ type: 'USE_ITEM', itemId: 'world_relic' });
+      assert(
+        relicEvents.some((e) => e.type === 'RELIC_ACTIVATED' && e.mode === 'KEEP' && e.targetId === 'ruin_sentinel_01'),
+        'KEEP world_relic ignores unprovoked sanctum_hunter_01 and strikes ruin_sentinel_01',
+      );
+      // Talk once (delivers letter), then bump again -> attacks & emits isKeepBetrayal
+      betrayEng.handleAction({ type: 'MOVE', direction: 'right' });
+      const betrayEvents = betrayEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assertEqual(getEntity(betrayEng, 'sanctum_hunter_01').provoked, true, 'betrayed hunter becomes provoked');
+      assert(
+        betrayEvents.some((e) => e.type === 'DIALOGUE_SPOKEN' && e.entityId === 'sanctum_hunter_01' && e.isKeepBetrayal === true),
+        'attacking KEEP hunter emits DIALOGUE_SPOKEN (isKeepBetrayal: true)',
+      );
+
+      // 4. Anti-soft-lock: unrescued hunter dies on Turn 5 -> drops noble_patron_letter at (5,4) + emits SANCTUM_HUNTER_FALLEN
+      const softLockEng = new GameEngine('human', 'brawler');
+      const sls = softLockEng.getState();
+      sls.filterChoice = 'KEEP';
+      sls.act2Unlocked = true;
+      sls.currentRoomId = 'room_abandoned_border';
+      sls.player.roomId = 'room_abandoned_border';
+      sls.player.position = { x: 8, y: 4 };
+      softLockEng.handleAction({ type: 'MOVE', direction: 'right' }); // Turn 0: sentinel (7,4)->(6,4)
+      let fallenEvents: GameEvent[] = [];
+      for (let i = 0; i < 5; i++) {
+        fallenEvents = softLockEng.handleAction({ type: 'WAIT' });
+      }
+      assert(
+        fallenEvents.some(
+          (e) =>
+            e.type === 'SANCTUM_HUNTER_FALLEN' &&
+            e.droppedItemId === 'noble_patron_letter' &&
+            e.position.x === 5 &&
+            e.position.y === 4,
+        ),
+        'Turn 5 unrescued hunter death emits SANCTUM_HUNTER_FALLEN at (5,4)',
+      );
+      assert(
+        sls.groundItems.some(
+          (g) => g.roomId === 'room_outer_ruins' && g.itemId === 'noble_patron_letter' && g.position.x === 5 && g.position.y === 4,
+        ),
+        'noble_patron_letter is on ground at (5,4) preventing soft-lock',
+      );
+
+      // 5. BREAK branch: Turn 0 clean ambient (no warn at dist 4), Turn 1 warn at dist <= 3, direct attack, and ruin_sentinel imperialRecord immunity
+      const breakEng = new GameEngine('beastkin', 'runecaster');
+      const brs = breakEng.getState();
+      brs.filterChoice = 'BREAK';
+      brs.legalStatus = 'CITIZEN';
+      brs.act2Unlocked = true;
+      brs.currentRoomId = 'room_abandoned_border';
+      brs.player.roomId = 'room_abandoned_border';
+      brs.player.position = { x: 8, y: 4 };
+
+      const turn0Break = breakEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assert(
+        !turn0Break.some((e) => e.type === 'DIALOGUE_SPOKEN' && e.entityId === 'sanctum_hunter_01'),
+        'BREAK Turn 0 entry at (1,4) does not trigger hunter warn prematurely',
+      );
+      const turn1Break = breakEng.handleAction({ type: 'MOVE', direction: 'right' }); // (2,4), dist = 3
+      assert(
+        turn1Break.some((e) => e.type === 'DIALOGUE_SPOKEN' && e.entityId === 'sanctum_hunter_01' && e.isRefuseTalk === true),
+        'BREAK Turn 1 at dist <= 3 triggers hunter warn (isRefuseTalk: true)',
+      );
+      assertEqual(getEntity(breakEng, 'sanctum_hunter_01').provoked, true, 'BREAK hunter provoked on warn');
+
+      // Direct attack on hunter (no TALK trap) + kill drops noble_patron_letter without SANCTUM_HUNTER_FALLEN
+      const brHunter = getEntity(breakEng, 'sanctum_hunter_01');
+      brHunter.position = { x: 4, y: 4 };
+      brHunter.hp = 10;
+      brs.player.position = { x: 3, y: 4 };
+      const killHunterEvents = breakEng.handleAction({ type: 'MOVE', direction: 'right' });
+      assert(killHunterEvents.some((e) => e.type === 'ATTACKED' && e.targetId === 'sanctum_hunter_01'), 'BREAK bumps directly attack hunter');
+      assert(killHunterEvents.some((e) => e.type === 'ITEM_DROPPED' && e.itemId === 'noble_patron_letter'), 'killing hunter drops noble_patron_letter');
+      assert(!killHunterEvents.some((e) => e.type === 'SANCTUM_HUNTER_FALLEN'), 'player kill does not emit SANCTUM_HUNTER_FALLEN');
+
+      // Killing ruin_sentinel_01 (via Rune Trap or direct hit) never increments imperialRecord
+      const brSentinel = getEntity(breakEng, 'ruin_sentinel_01');
+      brSentinel.position = { x: 5, y: 4 };
+      brSentinel.hp = 14;
+      brs.player.position = { x: 4, y: 4 };
+      breakEng.handleAction({ type: 'WAIT' }); // trap at (4,4)
+      breakEng.handleAction({ type: 'MOVE', direction: 'left' }); // sentinel steps onto (4,4) trap & dies
+      assertEqual(brs.imperialRecord.guardsKilled, 0, 'ruin_sentinel_01 death does not increment guardsKilled');
+      assertEqual(brs.imperialRecord.civiliansKilled, 0, 'ruin_sentinel_01 death does not increment civiliansKilled');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: SUBMIT_PATRON_LETTER across all 4 valid reps (and rejections at dwarf_smith_01, KEEP sewer_broker_01, KEEP beast_warden_01, court_inquisitor services) + new beastkin/runecaster builds combat verification',
+    run: () => {
+      // 1. court_inquisitor_01 rejects non-letter services & missing letter
+      const inqEng = new GameEngine('human', 'brawler');
+      const is = inqEng.getState();
+      is.filterChoice = 'BREAK';
+      is.legalStatus = 'ENVOY';
+      is.silver = 50;
+      is.player.hp = 50;
+      is.inventory = ['world_relic', 'shattered_relic_shard'];
+      is.currentRoomId = 'room_court_hall';
+      is.player.roomId = 'room_court_hall';
+      is.player.position = { x: 3, y: 2 };
+      inqEng.handleAction({ type: 'MOVE', direction: 'up' });
+      assertEqual(is.activeHubNpcId, 'court_inquisitor_01', 'opened court_inquisitor_01 menu');
+      assertEqual(inqEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'BUY_RATION' }).length, 0, 'court_inquisitor rejects BUY_RATION');
+      assertEqual(inqEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'CLAIM_FREE_SUPPLY' }).length, 0, 'court_inquisitor rejects CLAIM_FREE_SUPPLY');
+      assertEqual(inqEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'REST_HEAL' }).length, 0, 'court_inquisitor rejects REST_HEAL');
+      assertEqual(inqEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_RELIC_SHARD' }).length, 0, 'court_inquisitor rejects SUBMIT_RELIC_SHARD');
+      assertEqual(inqEng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_PATRON_LETTER' }).length, 0, 'court_inquisitor rejects SUBMIT_PATRON_LETTER without letter');
+
+      // 2. Full SUBMIT_PATRON_LETTER table verification
+      const runLetterCase = (cfg: {
+        npcId: string;
+        roomId: string;
+        approachPos: { x: number; y: number };
+        approachDir: 'up' | 'down' | 'left' | 'right';
+        filterChoice: 'BREAK' | 'KEEP';
+        legalStatus: 'CITIZEN' | 'ENVOY' | 'CONVICT' | 'OUTLAW';
+        keepWorldRelic: boolean;
+        expectedAllowed: boolean;
+        expectedSilverReward?: number;
+        expectedEndingId?: 'AWAKENED' | 'SOVEREIGN_PACT' | 'SUMMONER_BLADE';
+      }): void => {
+        const eng = new GameEngine('beastkin', 'runecaster');
+        const st = eng.getState();
+        st.filterChoice = cfg.filterChoice;
+        st.legalStatus = cfg.legalStatus;
+        st.silver = 10;
+        st.currentRoomId = cfg.roomId;
+        st.player.roomId = cfg.roomId;
+        st.player.position = { ...cfg.approachPos };
+        st.inventory = cfg.keepWorldRelic
+          ? ['world_relic', 'noble_patron_letter']
+          : ['noble_patron_letter'];
+
+        eng.handleAction({ type: 'MOVE', direction: cfg.approachDir });
+        assertEqual(st.activeHubNpcId, cfg.npcId, `opened ${cfg.npcId} for letter test`);
+        const events = eng.handleAction({ type: 'CHOOSE_HUB_ACTION', choice: 'SUBMIT_PATRON_LETTER' });
+
+        if (!cfg.expectedAllowed) {
+          assertEqual(events.length, 0, `${cfg.npcId} (${cfg.filterChoice}/${cfg.legalStatus}) rejects SUBMIT_PATRON_LETTER`);
+          assert(st.inventory.includes('noble_patron_letter'), `${cfg.npcId} rejection preserves noble_patron_letter`);
+          assertEqual(st.endingId, null, `${cfg.npcId} rejection keeps endingId null`);
+          return;
+        }
+
+        assert(!st.inventory.includes('noble_patron_letter'), `${cfg.npcId} consumes noble_patron_letter`);
+        assertEqual(st.activeHubNpcId, null, `${cfg.npcId} closes Hub menu`);
+        assertEqual(st.submittedLetterNpcId, cfg.npcId, `submittedLetterNpcId = ${cfg.npcId}`);
+        assertEqual(st.silver, 10 + (cfg.expectedSilverReward ?? 0), `${cfg.npcId} awards +${cfg.expectedSilverReward} silver`);
+        assertEqual(st.endingId, cfg.expectedEndingId, `${cfg.npcId} sets ending ${cfg.expectedEndingId}`);
+        assert(
+          events.some(
+            (e) =>
+              e.type === 'PATRON_LETTER_SUBMITTED' &&
+              e.entityId === cfg.npcId &&
+              e.silverReward === cfg.expectedSilverReward &&
+              e.remainingSilver === 10 + (cfg.expectedSilverReward ?? 0) &&
+              e.endingId === cfg.expectedEndingId,
+          ),
+          `PATRON_LETTER_SUBMITTED payload matches for ${cfg.npcId}`,
+        );
+        assertLastEvent(
+          events,
+          { type: 'GAME_ENDED', endingId: cfg.expectedEndingId! },
+          `${cfg.npcId} emits GAME_ENDED last`,
+        );
+      };
+
+      // court_inquisitor_01: ENVOY + world_relic -> +100, SOVEREIGN_PACT
+      runLetterCase({
+        npcId: 'court_inquisitor_01',
+        roomId: 'room_court_hall',
+        approachPos: { x: 3, y: 2 },
+        approachDir: 'up',
+        filterChoice: 'BREAK',
+        legalStatus: 'ENVOY',
+        keepWorldRelic: true,
+        expectedAllowed: true,
+        expectedSilverReward: 100,
+        expectedEndingId: 'SOVEREIGN_PACT',
+      });
+      // court_inquisitor_01: ENVOY without world_relic -> +85, AWAKENED
+      runLetterCase({
+        npcId: 'court_inquisitor_01',
+        roomId: 'room_court_hall',
+        approachPos: { x: 3, y: 2 },
+        approachDir: 'up',
+        filterChoice: 'BREAK',
+        legalStatus: 'ENVOY',
+        keepWorldRelic: false,
+        expectedAllowed: true,
+        expectedSilverReward: 85,
+        expectedEndingId: 'AWAKENED',
+      });
+      // court_inquisitor_01: CITIZEN -> +85, AWAKENED
+      runLetterCase({
+        npcId: 'court_inquisitor_01',
+        roomId: 'room_court_hall',
+        approachPos: { x: 3, y: 2 },
+        approachDir: 'up',
+        filterChoice: 'BREAK',
+        legalStatus: 'CITIZEN',
+        keepWorldRelic: true,
+        expectedAllowed: true,
+        expectedSilverReward: 85,
+        expectedEndingId: 'AWAKENED',
+      });
+      // beast_warden_01: BREAK CITIZEN -> +85 AWAKENED
+      runLetterCase({
+        npcId: 'beast_warden_01',
+        roomId: 'room_penal_outpost',
+        approachPos: { x: 4, y: 3 },
+        approachDir: 'down',
+        filterChoice: 'BREAK',
+        legalStatus: 'CITIZEN',
+        keepWorldRelic: false,
+        expectedAllowed: true,
+        expectedSilverReward: 85,
+        expectedEndingId: 'AWAKENED',
+      });
+      // beast_warden_01: BREAK CONVICT -> +80 AWAKENED
+      runLetterCase({
+        npcId: 'beast_warden_01',
+        roomId: 'room_penal_outpost',
+        approachPos: { x: 4, y: 3 },
+        approachDir: 'down',
+        filterChoice: 'BREAK',
+        legalStatus: 'CONVICT',
+        keepWorldRelic: false,
+        expectedAllowed: true,
+        expectedSilverReward: 80,
+        expectedEndingId: 'AWAKENED',
+      });
+      // beast_warden_01: KEEP -> REJECTED
+      runLetterCase({
+        npcId: 'beast_warden_01',
+        roomId: 'room_penal_outpost',
+        approachPos: { x: 4, y: 3 },
+        approachDir: 'down',
+        filterChoice: 'KEEP',
+        legalStatus: 'OUTLAW',
+        keepWorldRelic: false,
+        expectedAllowed: false,
+      });
+      // sewer_broker_01: BREAK -> +95 SUMMONER_BLADE (Codex RULE_BREAKER)
+      runLetterCase({
+        npcId: 'sewer_broker_01',
+        roomId: 'room_outer_sewer',
+        approachPos: { x: 2, y: 3 },
+        approachDir: 'up',
+        filterChoice: 'BREAK',
+        legalStatus: 'OUTLAW',
+        keepWorldRelic: false,
+        expectedAllowed: true,
+        expectedSilverReward: 95,
+        expectedEndingId: 'SUMMONER_BLADE',
+      });
+      // sewer_broker_01: KEEP -> REJECTED (forbidden per STYLE_GLOSSARY 9.2B)
+      runLetterCase({
+        npcId: 'sewer_broker_01',
+        roomId: 'room_outer_sewer',
+        approachPos: { x: 2, y: 3 },
+        approachDir: 'up',
+        filterChoice: 'KEEP',
+        legalStatus: 'OUTLAW',
+        keepWorldRelic: false,
+        expectedAllowed: false,
+      });
+      // sanctum_agent_01: BREAK -> +95 SUMMONER_BLADE
+      runLetterCase({
+        npcId: 'sanctum_agent_01',
+        roomId: 'room_outer_sewer',
+        approachPos: { x: 5, y: 5 },
+        approachDir: 'down',
+        filterChoice: 'BREAK',
+        legalStatus: 'OUTLAW',
+        keepWorldRelic: false,
+        expectedAllowed: true,
+        expectedSilverReward: 95,
+        expectedEndingId: 'SUMMONER_BLADE',
+      });
+      // sanctum_agent_01: KEEP -> +80 SUMMONER_BLADE
+      runLetterCase({
+        npcId: 'sanctum_agent_01',
+        roomId: 'room_outer_sewer',
+        approachPos: { x: 5, y: 5 },
+        approachDir: 'down',
+        filterChoice: 'KEEP',
+        legalStatus: 'OUTLAW',
+        keepWorldRelic: false,
+        expectedAllowed: true,
+        expectedSilverReward: 80,
+        expectedEndingId: 'SUMMONER_BLADE',
+      });
+      // dwarf_smith_01: ALWAYS REJECTS SUBMIT_PATRON_LETTER
+      runLetterCase({
+        npcId: 'dwarf_smith_01',
+        roomId: 'room_market_street',
+        approachPos: { x: 4, y: 4 },
+        approachDir: 'down',
+        filterChoice: 'BREAK',
+        legalStatus: 'CITIZEN',
+        keepWorldRelic: false,
+        expectedAllowed: false,
+      });
+
+      // 3. New builds (all 7 new combinations involving beastkin or runecaster) clear ruin_sentinel_01 (105 HP, 17 ATK)
+      const newBuilds: Array<[RaceId, ClassId]> = [
+        ['beastkin', 'brawler'],
+        ['beastkin', 'iron_vanguard'],
+        ['beastkin', 'spellblade'],
+        ['beastkin', 'runecaster'],
+        ['human', 'runecaster'],
+        ['dark_elf', 'runecaster'],
+        ['undead_outsider', 'runecaster'],
+      ];
+      for (const [raceId, classId] of newBuilds) {
+        const eng = new GameEngine(raceId, classId);
+        const st = eng.getState();
+        st.filterChoice = 'BREAK';
+        st.legalStatus = 'CITIZEN';
+        st.currentRoomId = 'room_outer_ruins';
+        st.player.roomId = 'room_outer_ruins';
+        // Remove hunter to isolate clean 1v1 against ruin_sentinel_01 with 1 border_ration_pack
+        st.entities = st.entities.filter((e) => e.id !== 'sanctum_hunter_01');
+        st.inventory = ['border_ration_pack'];
+        st.player.position = { x: 4, y: 4 };
+        const sent = getEntity(eng, 'ruin_sentinel_01');
+        sent.position = { x: 6, y: 4 };
+
+        if (classId === 'runecaster') {
+          // Place Rune Trap at (4, 4), step back to (3, 4) so sentinel steps right into 14 DMG!
+          eng.handleAction({ type: 'WAIT' });
+          eng.handleAction({ type: 'MOVE', direction: 'left' });
+        }
+
+        let turns = 0;
+        while (
+          st.entities.some((e) => e.id === 'ruin_sentinel_01' && e.hp > 0) &&
+          !st.isGameOver &&
+          turns < 25
+        ) {
+          const curSent = st.entities.find((e) => e.id === 'ruin_sentinel_01')!;
+          if (st.player.hp <= 40 && st.inventory.includes('border_ration_pack')) {
+            eng.handleAction({ type: 'USE_ITEM', itemId: 'border_ration_pack' });
+          } else if (
+            classId === 'iron_vanguard' &&
+            !st.isRiposteReady &&
+            Math.abs(curSent.position.x - st.player.position.x) +
+              Math.abs(curSent.position.y - st.player.position.y) ===
+              1 &&
+            curSent.hp > eng.getEffectiveAttack(st.player)
+          ) {
+            eng.handleAction({ type: 'WAIT' });
+          } else if (curSent.position.x > st.player.position.x) {
+            eng.handleAction({ type: 'MOVE', direction: 'right' });
+          } else if (curSent.position.x < st.player.position.x) {
+            eng.handleAction({ type: 'MOVE', direction: 'left' });
+          } else {
+            eng.handleAction({ type: 'WAIT' });
+          }
+          turns++;
+        }
+        assert(!st.isGameOver && st.player.hp > 0, `${raceId}+${classId} survives ruin_sentinel_01 1v1 (HP: ${st.player.hp})`);
+        assert(
+          !st.entities.some((e) => e.id === 'ruin_sentinel_01' && e.hp > 0),
+          `${raceId}+${classId} defeats ruin_sentinel_01 cleanly`,
+        );
+      }
     },
   },
 ];
