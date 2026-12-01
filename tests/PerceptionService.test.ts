@@ -192,9 +192,10 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         keepEnding?.body,
-        'Mảnh Đá Tà Khí được đặt xuống bàn gỗ dưới Hầm Trú Ẩn Đội Kháng Chiến. Hệ thống lập tức ghi nhận chiến công thanh tẩy — dù nhịp nhiễu ngắn ngủi ngoài phế tích vừa nãy vẫn để lại một vết gợn lạnh lẽo khó xóa nhòa trong tâm trí ngươi.',
-        'Ending 1 KEEP 7B body verbatim per STYLE_GLOSSARY 8.5',
+        'Phong thư ẩm mốc từ Tàn Lũy Ngoại Giới đã về tay Liên Lạc Viên Kháng Chiến dưới lòng đất. Hệ thống lập tức ghi nhận chiến công — nhưng dải sương xám che mờ nửa dưới trang giấy vẫn để lại một vết gợn khó yên, ngay khi đội kháng chiến bắt đầu dồn lực về vùng rừng đầm ngoài biên ải.',
+        'Ending 1 KEEP Act 2 body verbatim per STYLE_GLOSSARY 9.5',
       );
+      assertEqual(keepEnding?.isTruthEnding, false, 'Ending 1 isTruthEnding = false');
 
       const ruleBreakerEnding = ps.getEndingDisplay(
         'SUMMONER_BLADE',
@@ -209,9 +210,10 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         ruleBreakerEnding?.body,
-        'Mảnh Báu Vật Rạn Vỡ đổi lấy bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Chuyến đi qua bãi đá Biên Trấn Bỏ Hoang không chỉ mang lại sinh kế cho kẻ truy nã, mà còn hé lộ vết nứt hai trăm năm kéo dài về phía Tàn Lũy Ngoại Giới ngoài xa.',
-        'Ending 2 RULE_BREAKER 7B body verbatim per STYLE_GLOSSARY 8.5',
+        'Bức mật thư mang dấu gia huy quý tộc cũ đổi thành bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Đã nhìn thấu cả vết tích tự hủy bốn trăm năm trước lẫn cuộc mặc cả ngầm sau lưng Thánh Viện, ngươi vẫn không đứng về phía nào — giữ lấy phần lợi của riêng mình khi cả hai thế lực chuẩn bị đụng độ ngoài vùng rừng đầm.',
+        'Ending 2 RULE_BREAKER Act 2 body verbatim per STYLE_GLOSSARY 9.5',
       );
+      assertEqual(ruleBreakerEnding?.isTruthEnding, true, 'Ending 2 isTruthEnding = true');
 
       const awakenedClean = ps.getEndingDisplay(
         'AWAKENED',
@@ -227,38 +229,21 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         awakenedClean?.body,
-        'Mảnh tinh thể rạn vỡ được bàn giao trọn vẹn tại Nội Thành, đổi lại túi bạc sòng phẳng và lòng tin bước đầu của Phường Hội. Sau cánh bia đá ghi án hai trăm năm trước, ngươi hiểu rằng sự yên bình của Đế Quốc luôn đi kèm một cái giá lạnh băng — và bóng dáng của Thánh Viện vẫn đang rình rập ngay ngoài cổng thành.',
-        'Ending 3 AWAKENED CITIZEN 7B body verbatim per STYLE_GLOSSARY 8.5',
+        'Bức mật thư mang dấu gia huy quý tộc cũ được niêm phong và chuyển thẳng vào hồ sơ của Sảnh Pháp Chế. Giữa hai mặt tối đều đã phơi bày — một Đế Quốc vận hành bằng luật sắt vô cảm và một Thánh Viện sẵn sàng bán rẻ các tộc vùng biên để đoạt quyền — ngươi chọn giữ lấy trật tự hiện hữu khi quân tuần tra bắt đầu siết chặt vòng vây hướng về vùng rừng đầm.',
+        'Ending 3 AWAKENED Act 2 body verbatim per STYLE_GLOSSARY 9.5',
       );
 
-      // Exonerated CONVICT (now legalStatus CITIZEN with convictCleared = true)
-      const awakenedExonerated = ps.getEndingDisplay(
+      const awakenedConvict = ps.getEndingDisplay(
         'AWAKENED',
         'BREAK',
         { guardsKilled: 0, civiliansKilled: 1 },
-        'CITIZEN',
+        'CONVICT',
         true,
       );
       assertEqual(
-        awakenedExonerated?.title,
-        'Kết cục 3: Người Xé Màn Sương',
-        'Ending 3 AWAKENED exonerated title',
-      );
-      assertEqual(
-        awakenedExonerated?.body,
-        'Đội Trưởng Biên Ải Thú Nhân đóng dấu xóa án khổ sai lên hồ sơ của ngươi ngay khi nhận đủ mảnh dị vật từ phế tích. Xiềng sắt đã tháo và cánh cổng Phố Giao Thương Nội Thành nay mở rộng — nhưng lá trát khổ sai nhặt được trên xác kẻ đào tẩu ngoài kia sẽ còn ám ảnh ngươi rất lâu về cái giá của Đế luật.',
-        'Ending 3 AWAKENED exonerated 7B body verbatim per STYLE_GLOSSARY 8.5',
-      );
-
-      // Backward-compatible fallback when legalStatus is omitted but civiliansKilled > 0
-      const awakenedPenalFallback = ps.getEndingDisplay('AWAKENED', 'BREAK', {
-        guardsKilled: 0,
-        civiliansKilled: 1,
-      });
-      assertEqual(
-        awakenedPenalFallback?.body,
-        awakenedExonerated?.body,
-        'AWAKENED fallback still uses Exonerated body when civiliansKilled > 0',
+        awakenedConvict?.body,
+        awakenedClean?.body,
+        'Ending 3 AWAKENED uses unified Section 9.5 text for CITIZEN & CONVICT',
       );
 
       const pactEnding = ps.getEndingDisplay(
@@ -274,8 +259,8 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         pactEnding?.body,
-        'Mảnh Báu Vật Rạn Vỡ từ chu kỳ hai trăm năm trước được niêm phong làm vật chứng gửi thẳng tới Công Đường Pháp Chế. Với cả Lăng Kính Thực Tại nguyên vẹn lẫn chứng cứ ngoài thực địa trong tay, ngươi đã đủ tư cách bước vào phiên triệu kiến của Thượng đỉnh Đế Quốc — nơi sự thật về Tàn Lũy Ngoại Giới đang chờ được lật mở.',
-        'Ending 4 SOVEREIGN_PACT 7B body verbatim per STYLE_GLOSSARY 8.5',
+        'Dấu gia huy quý tộc cũ nằm cạnh dấu triện Hội Đồng Giám Viện được Ban Chấp Pháp niêm phong chuyển thẳng lên Thượng đỉnh. Với Lăng Kính Thực Tại còn nguyên vẹn cùng chứng cứ vạch trần kẻ đứng sau Thánh Viện trong tay, ngươi đã nắm thế chủ động trên bàn đàm phán — và điểm đến kế tiếp chính là vùng rừng đầm ngoài sổ bộ nơi đầu não Thánh Viện đang ẩn mình.',
+        'Ending 4 SOVEREIGN_PACT Act 2 body verbatim per STYLE_GLOSSARY 9.5',
       );
     },
   },
@@ -1630,7 +1615,7 @@ const tests: Array<{ name: string; run: () => void }> = [
       );
       assertEqual(
         envoyLog.text,
-        'Ánh sáng nguyên bản từ Lăng Kính Thực Tại khiến Phán Quan lập mật tấu khẩn gửi Thượng đỉnh. Đế luật cấp 40 Bạc công phí Đặc sứ — mời ngươi tạm lưu chân tại Phố Giao Thương Nội Thành chờ phiên triệu kiến.',
+        'Ánh sáng nguyên bản từ Lăng Kính Thực Tại khiến Phán Quan lập hồ sơ mật gửi Thượng đỉnh. Đế luật cấp 40 Bạc công phí Đặc sứ — mời ngươi tạm lưu chân tại Phố Giao Thương Nội Thành chờ buổi trình diện.',
         'TRIBUNAL_TRANSITIONED ENVOY verbatim',
       );
 
@@ -2650,6 +2635,878 @@ const tests: Array<{ name: string; run: () => void }> = [
       const breakHubPacket = ps.buildDisplayPacket(state, []);
       const breakHubRelic = breakHubPacket.inventory.find((i) => i.id === 'world_relic')!;
       assertEqual(breakHubRelic.canUse, true, 'BUG-04: BREAK relic stays enabled in Hub at full HP');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: room_court_hall & room_outer_ruins names/ambients, Act 2 gate locks, and 0% Truth leak in KEEP & 70-UNDECIDED',
+    run: () => {
+      // 1. Room names & grid sizes
+      assertEqual(ps.getRoomName('room_court_hall', 'truth'), 'Sảnh Pháp Chế Nội Thành', 'room_court_hall truth name');
+      assertEqual(ps.getRoomName('room_outer_ruins', 'truth'), 'Tàn Lũy Ngoại Giới', 'room_outer_ruins truth name');
+      assertEqual(ps.getRoomName('room_outer_ruins', 'illusion'), 'Tàn Lũy Ngoại Giới', 'room_outer_ruins illusion name');
+
+      // 2. room_court_hall ambient (Section 9.1 verbatim)
+      const [courtAmbient] = ps.translateEvents(
+        [{ type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_court_hall', position: { x: 3, y: 6 } }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        courtAmbient.text,
+        'Sảnh đá cao vút không một hạt bụi. Bàn thu thuế đặt ngay cạnh bảng niêm yết Án Sung Quân Vĩnh Viễn, còn cuối sảnh là Chấp Pháp Quan Bất Tử đang lặng lẽ rà từng tập hồ sơ.',
+        'room_court_hall ambient verbatim per STYLE_GLOSSARY 9.1',
+      );
+      assertEqual(courtAmbient.isTruth, true, 'room_court_hall ambient isTruth = true');
+
+      // 3. room_outer_ruins ambient across BREAK (truth), KEEP (illusion), 50-UNDECIDED (glitch), and 70-UNDECIDED (0% Truth leak)
+      const [ruinsTruth] = ps.translateEvents(
+        [{ type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_outer_ruins', position: { x: 1, y: 4 } }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        ruinsTruth.text,
+        'Tường thành đá xám xây khác hẳn lối bản địa nay đổ sập quá nửa, cánh cửa đại sảnh vẫn còn nguyên dấu chốt gãy từ bên trong. Dọc nền đá vỡ, các mạch cổ ngữ rạn sáng lập lòe làm tầm nhìn khẽ rung.',
+        'room_outer_ruins truth ambient verbatim per STYLE_GLOSSARY 9.1',
+      );
+      assertEqual(ruinsTruth.isTruth, true, 'room_outer_ruins truth ambient isTruth = true');
+
+      const expectedRuinsIllusion =
+        'Tòa lũy cổ nứt toác giữa lớp tro tàn, cánh cửa đại sảnh đóng chặt như từng giam giữ một cuộc tàn sát. Những vết khắc kỳ dị dưới nền đá rạn sáng mờ đục, tỏa hơi lạnh buốt xương.';
+      const [ruinsKeep] = ps.translateEvents(
+        [{ type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_outer_ruins', position: { x: 1, y: 4 } }],
+        75,
+        'KEEP',
+      );
+      assertEqual(ruinsKeep.text, expectedRuinsIllusion, 'room_outer_ruins KEEP illusion ambient verbatim');
+      assertEqual(ruinsKeep.isTruth, false, 'room_outer_ruins KEEP ambient isTruth = false');
+      assertEqual(ruinsKeep.isGlitch, false, 'room_outer_ruins KEEP ambient isGlitch = false');
+
+      const [ruinsGlitch] = ps.translateEvents(
+        [{ type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_outer_ruins', position: { x: 1, y: 4 } }],
+        50,
+        'UNDECIDED',
+      );
+      assertEqual(ruinsGlitch.isGlitch, true, 'room_outer_ruins 50-UNDECIDED isGlitch = true');
+      assertEqual(
+        ruinsGlitch.text,
+        `[KHÔI PHỤC MÀN CHE: ${expectedRuinsIllusion}]`,
+        'room_outer_ruins glitch ambient verbatim per STYLE_GLOSSARY 9.1',
+      );
+
+      const [ruins70Undecided] = ps.translateEvents(
+        [{ type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_outer_ruins', position: { x: 1, y: 4 } }],
+        70,
+        'UNDECIDED',
+      );
+      assertEqual(ruins70Undecided.isTruth, false, 'room_outer_ruins 70-UNDECIDED must NOT leak Truth');
+      assertEqual(ruins70Undecided.text, expectedRuinsIllusion, 'room_outer_ruins 70-UNDECIDED stays on illusion');
+
+      // 4. Act 2 gate locks: COURT_HALL_UNSUMMONED & OUTER_RUINS_LOCKED (BREAK vs KEEP vs 70-UNDECIDED)
+      const [courtLock] = ps.translateEvents(
+        [{ type: 'GATE_LOCKED', roomId: 'room_market_street', reason: 'COURT_HALL_UNSUMMONED' }],
+        75,
+        'BREAK',
+      );
+      assert(courtLock.text.includes('Sảnh Pháp Chế Nội Thành'), 'COURT_HALL_UNSUMMONED mentions Sảnh Pháp Chế');
+      assertEqual(courtLock.isWarning, true, 'COURT_HALL_UNSUMMONED isWarning = true');
+
+      const [ruinsLockBreak] = ps.translateEvents(
+        [{ type: 'GATE_LOCKED', roomId: 'room_abandoned_border', reason: 'OUTER_RUINS_LOCKED' }],
+        75,
+        'BREAK',
+      );
+      assert(ruinsLockBreak.text.includes('Mảnh Báu Vật Rạn Vỡ'), 'OUTER_RUINS_LOCKED BREAK mentions Mảnh Báu Vật Rạn Vỡ');
+
+      const [ruinsLockKeep] = ps.translateEvents(
+        [{ type: 'GATE_LOCKED', roomId: 'room_abandoned_border', reason: 'OUTER_RUINS_LOCKED' }],
+        75,
+        'KEEP',
+      );
+      assert(ruinsLockKeep.text.startsWith('[HỆ THỐNG]:'), 'OUTER_RUINS_LOCKED KEEP uses [HỆ THỐNG]');
+      assert(!ruinsLockKeep.text.includes('Thánh Viện'), 'OUTER_RUINS_LOCKED KEEP has 0% Thánh Viện leak');
+      assertEqual(ruinsLockKeep.isSystem, true, 'OUTER_RUINS_LOCKED KEEP isSystem = true');
+
+      const [ruinsLock70] = ps.translateEvents(
+        [{ type: 'GATE_LOCKED', roomId: 'room_abandoned_border', reason: 'OUTER_RUINS_LOCKED' }],
+        70,
+        'UNDECIDED',
+      );
+      assertEqual(ruinsLock70.isTruth, false, 'OUTER_RUINS_LOCKED 70-UNDECIDED does not leak Truth');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: court_inquisitor_01 talk priority (ENVOY+undead > ENVOY > undead > CITIZEN), beastkin dialogues (4 NPCs), ruin_sentinel_01 & sanctum_hunter_01 (BREAK/KEEP/rescue/betrayal/fallen/talkable)',
+    run: () => {
+      // 1. court_inquisitor_01 talk priority (Section 9.2A verbatim)
+      const [inqCitizen] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'court_inquisitor_01', hasBadge: false, legalStatus: 'CITIZEN', raceId: 'human' }],
+        75,
+        'BREAK',
+        'human',
+      );
+      assertEqual(
+        inqCitizen.text,
+        'Chấp Pháp Quan Bất Tử: "Hồ sơ của ngươi đã chuyển về Sảnh Pháp Chế, công dân dị giới. Giữ đúng kỷ luật sổ bộ và giao nộp di vật ngoại giới đúng nơi — Đế luật không hỏi ngươi nghĩ gì trong đầu."',
+        'court_inquisitor_01 CITIZEN verbatim',
+      );
+
+      const [inqEnvoy] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'court_inquisitor_01', hasBadge: false, legalStatus: 'ENVOY', raceId: 'human' }],
+        75,
+        'BREAK',
+        'human',
+      );
+      assertEqual(
+        inqEnvoy.text,
+        'Chấp Pháp Quan Bất Tử: "Hồ sơ của ngươi đã gửi lên Thượng đỉnh, Đặc sứ. Tàn Lũy Ngoại Giới vừa có dấu vết người lạ lẻn vào — ra đó thu hồi bằng chứng rồi mang thẳng về đây."',
+        'court_inquisitor_01 ENVOY verbatim',
+      );
+
+      const [inqUndeadCitizen] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'court_inquisitor_01', hasBadge: false, legalStatus: 'CITIZEN', raceId: 'undead_outsider' }],
+        75,
+        'BREAK',
+        'undead_outsider',
+      );
+      assertEqual(
+        inqUndeadCitizen.text,
+        'Chấp Pháp Quan Bất Tử: "Một Bất Tử Giả không qua Nghi Thức Vĩnh Hằng mà vẫn tự bước vào Sảnh Pháp Chế — Thượng đỉnh đặc biệt lưu ý hồ sơ của ngươi. Ra Tàn Lũy Ngoại Giới đi; nơi đó vẫn còn dấu tích đồng loại của ngươi từ bốn trăm năm trước."',
+        'court_inquisitor_01 undead_outsider CITIZEN overrides plain CITIZEN (undead > CITIZEN)',
+      );
+
+      const [inqEnvoyUndead] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'court_inquisitor_01', hasBadge: false, legalStatus: 'ENVOY', raceId: 'undead_outsider' }],
+        75,
+        'BREAK',
+        'undead_outsider',
+      );
+      assertEqual(
+        inqEnvoyUndead.text,
+        'Chấp Pháp Quan Bất Tử: "Hồ sơ của ngươi đã gửi lên Thượng đỉnh, Đặc sứ. Tàn Lũy Ngoại Giới vừa có dấu vết người lạ lẻn vào — ra đó thu hồi bằng chứng rồi mang thẳng về đây. Ngoài ra, tòa lũy kia còn lưu dấu tích của những Bất Tử Giả ngoại giới từ bốn trăm năm trước — Thượng đỉnh cũng muốn nghe tường trình của ngươi về chúng."',
+        'court_inquisitor_01 ENVOY + undead_outsider appends envoyUndeadAddon verbatim',
+      );
+
+      // 2. beastkin race dialogues across captain_01, magistrate_01, beast_warden_01 (CONVICT & CITIZEN), sanctum_agent_01 (Section 9.3 verbatim)
+      const [capBeast] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'captain_01', hasBadge: false, raceId: 'beastkin' }],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(
+        capBeast.text,
+        'Đội Trưởng Kiểm Soát: "Thú Nhân... nhưng không mang thẻ hộ tịch biên trấn. Dị giới hay bản địa thì hạ tay xuống trước đã — Đế luật xét hành vi, không xét giống loài. Đi theo ta." (Ánh nhìn lạnh ngắt trên gương mặt tái bất động lướt qua đôi tai thú của ngươi rồi thu về đúng mực, như đang lập biên bản.)',
+        'captain_01 beastkin dialogue verbatim',
+      );
+
+      const [magBeast] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'magistrate_01', hasBadge: false, raceId: 'beastkin', imperialRecord: { guardsKilled: 0, civiliansKilled: 0 } }],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(
+        magBeast.text,
+        'Phán Quan Pháp Chế: "Ba trạm biên giới không đổ một giọt máu. Một Thú Nhân dị giới vẫn giữ được kỷ luật trước thuật che mắt của Thánh Viện — Đế luật bảo hộ mọi công dân nộp thuế bất kể chủng tộc, hồ sơ của ngươi đủ điều kiện xét duyệt."',
+        'magistrate_01 beastkin dialogue verbatim',
+      );
+
+      const [wardenBeastConvict] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'beast_warden_01', hasBadge: false, legalStatus: 'CONVICT', raceId: 'beastkin' }],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(
+        wardenBeastConvict.text,
+        'Đội Trưởng Biên Ải Thú Nhân: "Cùng nòi Thú Nhân mà lại để vấy máu dân lành ngay trước cổng thành sao, phạm nhân? Nghe ta nói đây — cầm khẩu phần ra Biên Trấn dọn mảnh dị vật rồi xóa án đi; ngoài kia đám quý tộc nhân loại cũ chỉ chờ tộc mình sẩy chân thôi."',
+        'beast_warden_01 beastkin CONVICT verbatim',
+      );
+
+      const [wardenBeastCitizen] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'beast_warden_01', hasBadge: false, legalStatus: 'CITIZEN', raceId: 'beastkin' }],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(
+        wardenBeastCitizen.text,
+        'Đội Trưởng Biên Ải Thú Nhân: "Hiếm thấy một Thú Nhân không có tên trong sổ biên trấn mà vẫn đứng vững trước Pháp Đình đấy, lữ khách. Có ra phế tích thì cẩn thận đám người của Thánh Viện — với bọn chúng, tộc mình chẳng bao giờ được tính là \'người sống\' đâu."',
+        'beast_warden_01 beastkin CITIZEN verbatim',
+      );
+
+      const [sanctumBeast] = ps.translateEvents(
+        [{ type: 'NPC_TALKED', entityId: 'sanctum_agent_01', hasBadge: false, legalStatus: 'OUTLAW', raceId: 'beastkin' }],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(
+        sanctumBeast.text,
+        'Phái Viên Ngầm Thánh Viện: "Lại là Thú Nhân... Đúng là trớ trêu khi khe nứt đẩy thứ như ngươi tới đây. Đừng trừng mắt với ta — ta chẳng ưa gì đám bám gót Đế Quốc các ngươi, nhưng mang mảnh Báu Vật về thì bạc vẫn đủ, không thiếu một đồng."',
+        'sanctum_agent_01 beastkin verbatim',
+      );
+
+      // 3. ruin_sentinel_01 dialogues (BREAK default, undead_outsider, refuseTalkDialogue, KEEP & 70-UNDECIDED 0% leak)
+      const [sentDefault] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'ruin_sentinel_01', raceId: 'human' }],
+        75,
+        'BREAK',
+        'human',
+      );
+      assertEqual(
+        sentDefault.text,
+        'Thủ Vệ Bất Tử Tàn Lũy: "Không phải người trong thành... Đám mặc giáp lạ hay lũ người sống lén lút ngoài kia, bước thêm một bước là chết."',
+        'ruin_sentinel_01 BREAK default verbatim',
+      );
+
+      const [sentUndead] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'ruin_sentinel_01', raceId: 'undead_outsider' }],
+        75,
+        'BREAK',
+        'undead_outsider',
+      );
+      assertEqual(
+        sentUndead.text,
+        'Thủ Vệ Bất Tử Tàn Lũy: "Cùng hơi thở ngoại giới... nhưng ngươi không phải người của các chủ thành năm xưa. Kẻ nào nhòm ngó Báu Vật trong đại sảnh này đều phải bỏ mạng tại đây."',
+        'ruin_sentinel_01 BREAK undead_outsider verbatim',
+      );
+
+      const [sentRefuse] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'ruin_sentinel_01', isRefuseTalk: true }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        sentRefuse.text,
+        'Thủ Vệ Bất Tử Tàn Lũy: "Lệnh khóa cổng của chủ thành chưa từng được gỡ bỏ. Quay ra ngoài, hoặc nằm lại cùng đám phản bội năm xưa."',
+        'ruin_sentinel_01 refuseTalkDialogue verbatim',
+      );
+
+      const [sentKeep] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'ruin_sentinel_01', raceId: 'undead_outsider' }],
+        75,
+        'KEEP',
+        'undead_outsider',
+      );
+      assertEqual(
+        sentKeep.text,
+        'Cốt Ma Giáp Cổ: "Kẻ sống dám đạp lên tro tàn của đại sảnh cổ! Ta sẽ nghiền xương ngươi chôn cùng lời nguyền này!"',
+        'ruin_sentinel_01 KEEP verbatim (0% truth leak)',
+      );
+      assertEqual(sentKeep.isTruth, false, 'ruin_sentinel_01 KEEP isTruth = false');
+
+      // 4. sanctum_hunter_01 dialogues (BREAK default/beastkin/undead/refuse, KEEP rescue/betrayal/fallen) & peaceful talkability
+      const [hunterBreakDefault] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'sanctum_hunter_01', raceId: 'human' }],
+        75,
+        'BREAK',
+        'human',
+      );
+      assertEqual(
+        hunterBreakDefault.text,
+        'Trinh Sát Thánh Viện: "Ánh mắt tỉnh táo... ngươi xé được Màn Che rồi mà còn lần ra tận đây? Đã thấy mặt ta giữa Tàn Lũy này thì đừng mong toàn mạng quay về Nội Thành."',
+        'sanctum_hunter_01 BREAK default verbatim',
+      );
+
+      const [hunterBreakBeast] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'sanctum_hunter_01', raceId: 'beastkin' }],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(
+        hunterBreakBeast.text,
+        'Trinh Sát Thánh Viện: "Một tên Thú Nhân dị giới đã xé Màn Che... Đánh hơi theo ta ra tận đây sao? Chết lại chỗ này đi, đừng hòng về báo tin cho đám Bất Tử!"',
+        'sanctum_hunter_01 BREAK beastkin verbatim',
+      );
+
+      const [hunterBreakUndead] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'sanctum_hunter_01', raceId: 'undead_outsider' }],
+        75,
+        'BREAK',
+        'undead_outsider',
+      );
+      assertEqual(
+        hunterBreakUndead.text,
+        'Trinh Sát Thánh Viện: "Mặt mũi khô quắt không mang giáp Tuần Vệ... mà vẫn giữ được đầu óc tỉnh táo sao? Thứ xác khô ngoài sổ bộ như ngươi đáng lẽ không nên tồn tại — nằm lại dưới đống đá này đi!"',
+        'sanctum_hunter_01 BREAK undead_outsider verbatim',
+      );
+
+      const [hunterRefuse] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'sanctum_hunter_01', isRefuseTalk: true }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        hunterRefuse.text,
+        'Trinh Sát Thánh Viện: "Câm miệng. Ngươi đã nhìn thấy mặt ta ở đây rồi — hôm nay chỉ một kẻ bước ra khỏi đại sảnh này thôi."',
+        'sanctum_hunter_01 BREAK refuseTalkDialogue verbatim',
+      );
+
+      const [hunterKeepRescue] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'sanctum_hunter_01', isRescueTalk: true }],
+        75,
+        'KEEP',
+      );
+      assertEqual(
+        hunterKeepRescue.text,
+        'Trinh Sát Kháng Chiến: "Người mang Khế Ước — may quá, ngươi tới kịp rồi! Lũ cốt ma cổ chặn kín lối ra mất rồi; cầm gấp phong thư này đưa về Hầm Trú Ẩn đi, chúng ta không để nó rơi vào tay Vương triều Xác chết được!"',
+        'sanctum_hunter_01 KEEP rescue talk verbatim',
+      );
+      assertEqual(hunterKeepRescue.isTalk, true, 'rescue talk has isTalk = true');
+
+      const [hunterKeepBetray] = ps.translateEvents(
+        [{ type: 'DIALOGUE_SPOKEN', entityId: 'sanctum_hunter_01', isKeepBetrayal: true }],
+        75,
+        'KEEP',
+      );
+      assertEqual(
+        hunterKeepBetray.text,
+        'Trinh Sát Kháng Chiến: "Dừng tay! Ngươi điên rồi sao?! Lời nguyền trong sảnh làm loạn mắt ngươi rồi — chém thêm nhát nữa là ta không nương tay đâu!"',
+        'sanctum_hunter_01 KEEP betrayal verbatim',
+      );
+
+      const [hunterFallenKeep] = ps.translateEvents(
+        [{ type: 'SANCTUM_HUNTER_FALLEN', position: { x: 5, y: 4 }, droppedItemId: 'noble_patron_letter' }],
+        75,
+        'KEEP',
+      );
+      assertEqual(
+        hunterFallenKeep.text,
+        '[HỆ THỐNG]: Trinh Sát Kháng Chiến đã gục ngã dưới tay Cốt Ma Giáp Cổ — mau thu hồi Mật Tín Đội Kháng Chiến rơi trên nền đá!',
+        'SANCTUM_HUNTER_FALLEN KEEP verbatim per STYLE_GLOSSARY 9.2A',
+      );
+      assertEqual(hunterFallenKeep.isSystem, true, 'SANCTUM_HUNTER_FALLEN KEEP isSystem = true');
+      assert(!hunterFallenKeep.text.includes('Thánh Viện'), 'SANCTUM_HUNTER_FALLEN KEEP has 0% Thánh Viện leak');
+
+      const [hunterFallenBreak] = ps.translateEvents(
+        [{ type: 'SANCTUM_HUNTER_FALLEN', position: { x: 5, y: 4 }, droppedItemId: 'noble_patron_letter' }],
+        75,
+        'BREAK',
+      );
+      assert(hunterFallenBreak.text.includes('Trinh Sát Thánh Viện'), 'SANCTUM_HUNTER_FALLEN BREAK uses truth names');
+      assert(hunterFallenBreak.text.includes('Mật Thư Đóng Dấu Gia Huy Cũ'), 'SANCTUM_HUNTER_FALLEN BREAK mentions Mật Thư');
+
+      // Inspect & entityVisuals for sanctum_hunter_01: peaceful in KEEP pre-delivery, hostile in BREAK or post-delivery
+      const eng = new GameEngine('human', 'brawler');
+      const st = eng.getState();
+      st.currentRoomId = 'room_outer_ruins';
+      st.player.roomId = 'room_outer_ruins';
+      st.filterChoice = 'KEEP';
+      const keepInspect = ps.inspectEntity(st, 'sanctum_hunter_01')!;
+      assertEqual(keepInspect.displayName, 'Trinh Sát Kháng Chiến', 'KEEP inspect name');
+      assertEqual(keepInspect.isPeacefulTalkable, true, 'KEEP pre-delivery sanctum_hunter_01 isPeacefulTalkable');
+      assertEqual(keepInspect.statusLabel, 'Hòa bình — Tiếp cận để giao tiếp', 'KEEP peaceful label');
+
+      st.hunterDeliveredLetter = true;
+      const postDeliveryInspect = ps.inspectEntity(st, 'sanctum_hunter_01')!;
+      assertEqual(postDeliveryInspect.isPeacefulTalkable, false, 'post-delivery hunter is no longer talkable');
+
+      st.hunterDeliveredLetter = false;
+      st.filterChoice = 'BREAK';
+      const breakInspect = ps.inspectEntity(st, 'sanctum_hunter_01')!;
+      assertEqual(breakInspect.displayName, 'Trinh Sát Thánh Viện', 'BREAK inspect name');
+      assertEqual(breakInspect.isPeacefulTalkable, false, 'BREAK sanctum_hunter_01 is hostile');
+      assertEqual(breakInspect.statusLabel, 'Thù địch', 'BREAK hostile label');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: Archaeological objects (conscription_warrant & ruin_rune_tablet + runecaster deepRead BREAK/KEEP), noble_patron_letter DisplayItem, and SUBMIT_PATRON_LETTER Hub prompt & 2-line logs (all 5 Hub NPCs)',
+    run: () => {
+      // 1. conscription_warrant & ruin_rune_tablet OBJECT_INSPECTED + inspectEntity (0% leak in KEEP & 70-UNDECIDED)
+      const [warrantTruth] = ps.translateEvents(
+        [{ type: 'OBJECT_INSPECTED', entityId: 'conscription_warrant', roomId: 'room_court_hall', position: { x: 5, y: 4 } }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        warrantTruth.text,
+        'Lệnh Thi Hành Án Sung Quân Số 412: "Biên bản niêm yết trước Pháp Đình: \'Tử tù trọng án số 412 đã chịu án trảm đủ trình tự. Thu hồi thi thể chuyển sang đội Tuần vệ biên trấn bổ sung biên chế.\'"',
+        'conscription_warrant truth verbatim',
+      );
+
+      const [tabletTruth] = ps.translateEvents(
+        [{ type: 'OBJECT_INSPECTED', entityId: 'ruin_rune_tablet', roomId: 'room_outer_ruins', position: { x: 8, y: 7 } }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        tabletTruth.text,
+        'Phiến Đá Khắc Cổ Ngữ Ngoại Giới: "Mảnh bia khắc danh sách các chủ thành cũ bằng cổ ngữ ngoại giới, nằm trong đại sảnh vốn bị chốt kín từ bên trong. Nhiều cái tên bị gọt nát bằng chính lưỡi kiếm khắc cổ ngữ, bên dưới hằn vội một dòng: \'Đừng giao Báu Vật cho bất kỳ ai.\'"',
+        'ruin_rune_tablet truth verbatim',
+      );
+
+      const [tabletKeep] = ps.translateEvents(
+        [{ type: 'OBJECT_INSPECTED', entityId: 'ruin_rune_tablet', roomId: 'room_outer_ruins', position: { x: 8, y: 7 } }],
+        75,
+        'KEEP',
+      );
+      assertEqual(
+        tabletKeep.text,
+        'Bản Khắc Nguyền Cổ: "Phiến đá mục nát khắc đầy ký tự kỳ dị không rõ nguồn gốc, ám mùi tro tàn chết chóc. Đại sảnh đổ nát này dường như từng là nơi lũ quái vật cổ đại tàn sát lẫn nhau."',
+        'ruin_rune_tablet KEEP illusion verbatim',
+      );
+      assertEqual(tabletKeep.isTruth, false, 'ruin_rune_tablet KEEP isTruth = false');
+
+      // 2. runecaster RUNE_LORE_DECODED (UNDECIDED +5, BREAK deepRead 2 lines, KEEP 2-stage 2.7s glitch)
+      const [decodeUndecided] = ps.translateEvents(
+        [{ type: 'RUNE_LORE_DECODED', sourceId: 'world_relic', lucidityGain: 5, deepRead: false }],
+        10,
+        'UNDECIDED',
+      );
+      assertEqual(
+        decodeUndecided.text,
+        '[Giải Mã Cổ Ngữ: Phát hiện dấu khắc cổ bất thường (+5 Độ Tỉnh Táo).]',
+        'RUNE_LORE_DECODED UNDECIDED log verbatim per STYLE_GLOSSARY 9.3',
+      );
+      assertEqual(decodeUndecided.isTruth, false, 'UNDECIDED decode log isTruth = false');
+
+      const decodeBreakDeep = ps.translateEvents(
+        [{ type: 'RUNE_LORE_DECODED', sourceId: 'ruin_rune_tablet', lucidityGain: 0, deepRead: true, position: { x: 8, y: 7 } }],
+        75,
+        'BREAK',
+      );
+      assertEqual(decodeBreakDeep.length, 2, 'BREAK deepRead emits 2 lines');
+      assertEqual(
+        decodeBreakDeep[0].text,
+        '[Giải Mã Cổ Ngữ: Đọc thông lớp văn tự chìm trên phiến đá.]',
+        'BREAK deepRead header verbatim per STYLE_GLOSSARY 9.3',
+      );
+      assertEqual(
+        decodeBreakDeep[1].text,
+        "Ngươi đọc ra thêm một dòng khắc chìm dưới lớp tro bụi: 'Cả bốn kẻ đều tin ba kẻ kia đã giấu riêng Báu Vật — khóa cổng trong lại, chết sạch cùng nhau còn hơn.'",
+        'BREAK deepRead body verbatim per STYLE_GLOSSARY 9.2A',
+      );
+
+      const [decodeKeepDeep] = ps.translateEvents(
+        [{ type: 'RUNE_LORE_DECODED', sourceId: 'ruin_rune_tablet', lucidityGain: 0, deepRead: true, position: { x: 8, y: 7 } }],
+        75,
+        'KEEP',
+      );
+      assertEqual(decodeKeepDeep.isGlitch, true, 'KEEP deepRead triggers 2-stage glitch');
+      assertEqual(decodeKeepDeep.isTruth, false, 'KEEP deepRead isTruth = false');
+      assertEqual(decodeKeepDeep.noPrefix, true, 'KEEP deepRead noPrefix = true');
+      assertEqual(
+        decodeKeepDeep.trueText,
+        "[CẢNH BÁO]: Văn tự ngoại giới phản hồi bất thường... '...khóa cổng trong lại, chết sạch cùng nhau...'",
+        'KEEP deepRead flash trueText',
+      );
+      assertEqual(
+        decodeKeepDeep.text,
+        "[CẢNH BÁO]: Văn tự ngoại giới phản hồi bất thường... '...khóa cổng trong lại, chết sạch cùng nhau...' [KHÔI PHỤC MÀN CHE]: Dấu khắc nguyền cổ đang làm loạn tầm nhìn — lùi khỏi phiến đá ngay!",
+        'KEEP deepRead resolved text verbatim per STYLE_GLOSSARY 9.2A',
+      );
+
+      // 3. noble_patron_letter DisplayItem (BREAK vs KEEP vs 70-UNDECIDED; 0% glitch in KEEP, 0% truth leak before BREAK)
+      const [letterBreak] = ps.getDisplayInventory(['noble_patron_letter'], 75, 'BREAK');
+      assertEqual(letterBreak.name, 'Mật Thư Đóng Dấu Gia Huy Cũ', 'noble_patron_letter BREAK name');
+      assertEqual(
+        letterBreak.description,
+        "Thư gửi Hội Đồng Giám Viện từ hậu duệ một dòng quý tộc nhân loại cũ: 'Bạc và dược liệu đã chuyển đủ cho đợt triệu hồi này. Khi Nội Thành thất thủ, nhớ giữ đúng giao ước: hoàn trả đất biên giới và đẩy sạch đám Thú Nhân về lại rừng hoang như trước.'",
+        'noble_patron_letter BREAK description verbatim',
+      );
+      assertEqual(letterBreak.isTruth, true, 'noble_patron_letter BREAK isTruth = true');
+
+      const [letterKeep] = ps.getDisplayInventory(['noble_patron_letter'], 75, 'KEEP');
+      assertEqual(letterKeep.name, 'Mật Tín Đội Kháng Chiến', 'noble_patron_letter KEEP name');
+      assertEqual(
+        letterKeep.description,
+        "Bức thư bị mờ nhòe do ẩm mốc, chỉ đọc rõ dòng đầu: 'Đã chuyển đủ bạc và thuốc men hỗ trợ công cuộc giải phóng người sống.' Phần chữ phía dưới bị sương xám che mờ không thể đọc.",
+        'noble_patron_letter KEEP description verbatim',
+      );
+      assertEqual(letterKeep.isGlitch, false, 'noble_patron_letter KEEP has NO glitch (uses grey fog)');
+      assertEqual(letterKeep.isTruth, false, 'noble_patron_letter KEEP isTruth = false');
+
+      const [letter70] = ps.getDisplayInventory(['noble_patron_letter'], 70, 'UNDECIDED');
+      assertEqual(letter70.isTruth, false, 'noble_patron_letter 70-UNDECIDED blocks Truth leak');
+      assertEqual(letter70.name, 'Mật Tín Đội Kháng Chiến', 'noble_patron_letter 70-UNDECIDED keeps illusion name');
+
+      // 4. getHubPrompt for all 5 Hub NPCs with noble_patron_letter
+      const eng = new GameEngine('beastkin', 'runecaster');
+      const st = eng.getState();
+      st.filterChoice = 'BREAK';
+      st.legalStatus = 'ENVOY';
+      st.inventory = ['world_relic', 'shattered_relic_shard', 'noble_patron_letter'];
+
+      // court_inquisitor_01: ONLY SUBMIT_PATRON_LETTER (+100 ENVOY+relic) + CLOSE_HUB_MENU (no shard, buy, claim, rest!)
+      st.currentRoomId = 'room_court_hall';
+      st.player.roomId = 'room_court_hall';
+      st.activeHubNpcId = 'court_inquisitor_01';
+      const inqPromptEnvoy = ps.getHubPrompt(st)!;
+      assertEqual(inqPromptEnvoy.options.length, 2, 'court_inquisitor_01 has only SUBMIT_PATRON_LETTER + CLOSE_HUB_MENU');
+      assertEqual(inqPromptEnvoy.options[0].choice, 'SUBMIT_PATRON_LETTER', 'first option is SUBMIT_PATRON_LETTER');
+      assertEqual(inqPromptEnvoy.options[0].label, 'Nộp mật thư cho Ban Chấp Pháp — +100 Bạc', 'ENVOY + relic label');
+      assertEqual(inqPromptEnvoy.options[1].choice, 'CLOSE_HUB_MENU', 'second option is CLOSE_HUB_MENU');
+
+      st.legalStatus = 'CITIZEN';
+      const inqPromptCitizen = ps.getHubPrompt(st)!;
+      assertEqual(inqPromptCitizen.options[0].label, 'Nộp mật thư cho Ban Chấp Pháp — +85 Bạc', 'CITIZEN label');
+
+      // Without letter: court_inquisitor_01 shows ONLY CLOSE_HUB_MENU
+      st.inventory = ['world_relic', 'shattered_relic_shard'];
+      const inqPromptNoLetter = ps.getHubPrompt(st)!;
+      assertEqual(inqPromptNoLetter.options.length, 1, 'court_inquisitor_01 without letter shows only CLOSE_HUB_MENU');
+      assertEqual(inqPromptNoLetter.options[0].choice, 'CLOSE_HUB_MENU', 'only CLOSE_HUB_MENU');
+
+      // dwarf_smith_01: NEVER shows SUBMIT_PATRON_LETTER
+      st.inventory = ['noble_patron_letter'];
+      st.currentRoomId = 'room_market_street';
+      st.player.roomId = 'room_market_street';
+      st.activeHubNpcId = 'dwarf_smith_01';
+      const smithPrompt = ps.getHubPrompt(st)!;
+      assert(
+        !smithPrompt.options.some((o) => o.choice === 'SUBMIT_PATRON_LETTER'),
+        'dwarf_smith_01 never offers SUBMIT_PATRON_LETTER',
+      );
+
+      // beast_warden_01: BREAK offers SUBMIT_PATRON_LETTER first (+85 CITIZEN, +80 CONVICT); KEEP does NOT
+      st.currentRoomId = 'room_penal_outpost';
+      st.player.roomId = 'room_penal_outpost';
+      st.activeHubNpcId = 'beast_warden_01';
+      st.legalStatus = 'CITIZEN';
+      const wardenPromptCit = ps.getHubPrompt(st)!;
+      assertEqual(wardenPromptCit.options[0].choice, 'SUBMIT_PATRON_LETTER', 'beast_warden_01 puts letter first');
+      assertEqual(wardenPromptCit.options[0].label, 'Giao mật thư cho Đội Biên Ải — +85 Bạc', 'beast_warden CITIZEN label');
+      st.legalStatus = 'CONVICT';
+      const wardenPromptConv = ps.getHubPrompt(st)!;
+      assertEqual(wardenPromptConv.options[0].label, 'Giao mật thư cho Đội Biên Ải — +80 Bạc', 'beast_warden CONVICT label');
+
+      // sewer_broker_01: BREAK offers +95; KEEP forbids SUBMIT_PATRON_LETTER completely
+      st.currentRoomId = 'room_outer_sewer';
+      st.player.roomId = 'room_outer_sewer';
+      st.activeHubNpcId = 'sewer_broker_01';
+      st.legalStatus = 'OUTLAW';
+      const brokerBreakPrompt = ps.getHubPrompt(st)!;
+      assertEqual(brokerBreakPrompt.options[0].choice, 'SUBMIT_PATRON_LETTER', 'sewer_broker BREAK offers letter first');
+      assertEqual(brokerBreakPrompt.options[0].label, 'Bán mật thư quý tộc — +95 Bạc', 'sewer_broker BREAK label');
+
+      st.filterChoice = 'KEEP';
+      const brokerKeepPrompt = ps.getHubPrompt(st)!;
+      assert(
+        !brokerKeepPrompt.options.some((o) => o.choice === 'SUBMIT_PATRON_LETTER'),
+        'sewer_broker KEEP forbids SUBMIT_PATRON_LETTER',
+      );
+
+      // sanctum_agent_01: KEEP offers Giao Mật Tín Đội Kháng Chiến (+80, 0% Thánh Viện leak); BREAK offers +95
+      st.activeHubNpcId = 'sanctum_agent_01';
+      const agentKeepPrompt = ps.getHubPrompt(st)!;
+      assertEqual(agentKeepPrompt.options[0].choice, 'SUBMIT_PATRON_LETTER', 'sanctum_agent KEEP offers letter first');
+      assertEqual(agentKeepPrompt.options[0].label, 'Giao Mật Tín Đội Kháng Chiến — +80 Bạc', 'sanctum_agent KEEP label');
+      assert(!JSON.stringify(agentKeepPrompt).includes('Thánh Viện'), 'sanctum_agent KEEP prompt has 0% Thánh Viện leak');
+
+      st.filterChoice = 'BREAK';
+      const agentBreakPrompt = ps.getHubPrompt(st)!;
+      assertEqual(agentBreakPrompt.options[0].label, 'Giao mật thư cho Thánh Viện — +95 Bạc', 'sanctum_agent BREAK label');
+
+      // 5. PATRON_LETTER_SUBMITTED 2-line logs (including beastkin addons at court_inquisitor_01 & beast_warden_01)
+      const inqBeastSubmit = ps.translateEvents(
+        [{ type: 'PATRON_LETTER_SUBMITTED', entityId: 'court_inquisitor_01', silverReward: 100, remainingSilver: 140, endingId: 'SOVEREIGN_PACT' }],
+        75,
+        'BREAK',
+        'beastkin',
+        'ENVOY',
+      );
+      assertEqual(inqBeastSubmit.length, 2, 'PATRON_LETTER_SUBMITTED emits 2 lines');
+      assert(
+        inqBeastSubmit[0].text.includes('Dấu gia huy quý tộc cũ đóng ngay cạnh dấu triện Hội Đồng Giám Viện') &&
+          inqBeastSubmit[0].text.includes('Ngươi đã đọc dòng cuối trong mật thư rồi chứ, Thú Nhân dị giới?'),
+        'court_inquisitor_01 appends beastkin addon verbatim',
+      );
+      assertEqual(inqBeastSubmit[1].text, 'Đã bàn giao Mật Thư Đóng Dấu Gia Huy Cũ (+100 Bạc).', 'truth summary line');
+
+      const wardenConvictBeastSubmit = ps.translateEvents(
+        [{ type: 'PATRON_LETTER_SUBMITTED', entityId: 'beast_warden_01', silverReward: 80, remainingSilver: 95, endingId: 'AWAKENED' }],
+        75,
+        'BREAK',
+        'beastkin',
+        'CONVICT',
+      );
+      assert(
+        wardenConvictBeastSubmit[0].text.includes('Cầm lấy phần thưởng đi, phạm nhân') &&
+          wardenConvictBeastSubmit[0].text.includes('Giờ thì ngươi thấy rõ rồi chứ — ngoài vòng bảo hộ của Đế luật, chẳng có chỗ nào yên thân cho tộc mình đâu.'),
+        'beast_warden_01 CONVICT appends beastkin convict addon (Ta/ngươi)',
+      );
+
+      const wardenCitBeastSubmit = ps.translateEvents(
+        [{ type: 'PATRON_LETTER_SUBMITTED', entityId: 'beast_warden_01', silverReward: 85, remainingSilver: 110, endingId: 'AWAKENED' }],
+        75,
+        'BREAK',
+        'beastkin',
+        'CITIZEN',
+      );
+      assert(
+        wardenCitBeastSubmit[0].text.includes('Cầm lấy số bạc này, lữ khách') &&
+          wardenCitBeastSubmit[0].text.includes('Giờ thì lữ khách thấy rõ rồi chứ — ngoài vòng bảo hộ của Đế luật, chẳng có chỗ nào yên thân cho tộc mình đâu.'),
+        'beast_warden_01 CITIZEN appends beastkin citizen addon (Tôi/lữ khách)',
+      );
+
+      const agentKeepSubmit = ps.translateEvents(
+        [{ type: 'PATRON_LETTER_SUBMITTED', entityId: 'sanctum_agent_01', silverReward: 80, remainingSilver: 160, endingId: 'SUMMONER_BLADE' }],
+        75,
+        'KEEP',
+        'human',
+        'OUTLAW',
+      );
+      assertEqual(
+        agentKeepSubmit[0].text,
+        'Liên Lạc Viên Kháng Chiến: "Phong thư đã về tay chúng ta an toàn. Cầm chút bạc này mua thêm tiếp tế rồi nghỉ sức đi — chuyến này ngươi giữ sống cả đường dây ngoài biên ải đấy."',
+        'sanctum_agent_01 KEEP submitLetterDialogue verbatim',
+      );
+      assertEqual(agentKeepSubmit[1].text, 'Đã giao Mật Tín Đội Kháng Chiến (+80 Bạc).', 'KEEP summary line');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: All 3 QA v0.5.1 fixes (Section 9.4: QA-1 ENVOY world_relic warning/label/log, QA-2 RULE_BREAKER non-OUTLAW, QA-3 unified CONVICT exoneration) & ACT2_UNLOCKED all 5 variants',
+    run: () => {
+      // QA-1: ENVOY world_relic description warning + actionLabel + merged RELIC_ACTIVATED + ENVOY_DEMOTED log
+      const [envoyRelic] = ps.getDisplayInventory(['world_relic'], 75, 'BREAK', 'human', {
+        legalStatus: 'ENVOY',
+      });
+      assert(
+        envoyRelic.description.endsWith(
+          ' Lưu ý Đặc sứ: Dùng Lăng Kính sẽ hủy vật chứng trước Thượng đỉnh và hạ quy chế về Công dân.',
+        ),
+        'QA-1: ENVOY world_relic appends exact warning sentence',
+      );
+      assertEqual(
+        envoyRelic.actionLabel,
+        'Kích hoạt (+5 ATK, +15 Max HP, +30 HP · Mất quy chế Đặc sứ)',
+        'QA-1: ENVOY world_relic actionLabel verbatim per STYLE_GLOSSARY 9.4',
+      );
+
+      // Control: CITIZEN world_relic does NOT show ENVOY warning
+      const [citRelic] = ps.getDisplayInventory(['world_relic'], 75, 'BREAK', 'human', {
+        legalStatus: 'CITIZEN',
+      });
+      assert(!citRelic.description.includes('Lưu ý Đặc sứ'), 'non-ENVOY world_relic omits ENVOY warning');
+      assertEqual(
+        citRelic.actionLabel,
+        'Kích hoạt (+5 ATK, +15 Max HP, hồi 30 HP · 1 lượt)',
+        'non-ENVOY world_relic preserves standard BREAK actionLabel',
+      );
+
+      // QA-1 log: adjacent RELIC_ACTIVATED (BREAK) + ENVOY_DEMOTED merges to exact Section 9.4 Row 1 verbatim string
+      const demotedLogs = ps.translateEvents(
+        [
+          { type: 'RELIC_ACTIVATED', mode: 'BREAK', healAmount: 30, appliedModifierId: 'relic_clarity' },
+          { type: 'ENVOY_DEMOTED', newStatus: 'CITIZEN' },
+        ],
+        75,
+        'BREAK',
+      );
+      assertEqual(demotedLogs.length, 1, 'RELIC_ACTIVATED + ENVOY_DEMOTED merges cleanly into single log');
+      assertEqual(
+        demotedLogs[0].text,
+        '[Lăng Kính Thực Tại: Kích hoạt Cộng Hưởng Thực Tại (+5 ATK, +15 Max HP, hồi 30 HP)!] Vật chứng nguyên vẹn đã tan vỡ — quy chế Đặc sứ bị tước, hồ sơ hạ về diện Công dân.',
+        'QA-1 combined log verbatim per STYLE_GLOSSARY 9.4',
+      );
+
+      // QA-2: ACT2_UNLOCKED RULE_BREAKER splits legalStatus !== OUTLAW (9.4 Row 2) vs OUTLAW (8.5)
+      const [act2RuleBreakerCitizen] = ps.translateEvents(
+        [{ type: 'ACT2_UNLOCKED', submittedNpcId: 'sewer_broker_01', legalStatus: 'CITIZEN', convictCleared: false, endingVariant: 'SUMMONER_BLADE' }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        act2RuleBreakerCitizen.text,
+        'Mảnh Báu Vật Rạn Vỡ đổi lấy bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Mang hồ sơ sạch trên mặt đất nhưng lại lén bán di vật ngoài sổ bộ, ngươi tự đứng ngoài cả Đế luật lẫn Thánh Viện — còn vết nứt hai trăm năm vẫn đang kéo dài về phía Tàn Lũy Ngoại Giới ngoài xa.',
+        'QA-2: RULE_BREAKER non-OUTLAW ACT2_UNLOCKED verbatim per STYLE_GLOSSARY 9.4',
+      );
+
+      const [act2RuleBreakerOutlaw] = ps.translateEvents(
+        [{ type: 'ACT2_UNLOCKED', submittedNpcId: 'sewer_broker_01', legalStatus: 'OUTLAW', convictCleared: false, endingVariant: 'SUMMONER_BLADE' }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        act2RuleBreakerOutlaw.text,
+        'Mảnh Báu Vật Rạn Vỡ đổi lấy bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Chuyến đi qua bãi đá Biên Trấn Bỏ Hoang không chỉ mang lại sinh kế cho kẻ truy nã, mà còn hé lộ vết nứt hai trăm năm kéo dài về phía Tàn Lũy Ngoại Giới ngoài xa.',
+        'RULE_BREAKER OUTLAW ACT2_UNLOCKED verbatim per STYLE_GLOSSARY 8.5',
+      );
+
+      // QA-3: ACT2_UNLOCKED AWAKENED convictCleared uses unified Section 9.4 Row 3 (no tax_penalty_writ dependency)
+      const [act2ConvictCleared] = ps.translateEvents(
+        [{ type: 'ACT2_UNLOCKED', submittedNpcId: 'beast_warden_01', legalStatus: 'CITIZEN', convictCleared: true, endingVariant: 'AWAKENED' }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        act2ConvictCleared.text,
+        'Đội Trưởng Biên Ải Thú Nhân đóng dấu xóa án khổ sai lên hồ sơ của ngươi ngay khi nhận đủ mảnh dị vật từ phế tích. Xiềng sắt đã tháo và cánh cổng Phố Giao Thương Nội Thành nay mở rộng — nhưng bóng những kẻ đào tẩu cùng đường ngoài bãi đá kia sẽ còn nhắc ngươi nhớ rất lâu về cái giá lạnh băng của Đế luật.',
+        'QA-3: unified CONVICT exoneration ACT2_UNLOCKED verbatim per STYLE_GLOSSARY 9.4',
+      );
+
+      // Remaining 2 ACT2_UNLOCKED variants (SOVEREIGN_PACT retro-patched & KEEP)
+      const [act2Pact] = ps.translateEvents(
+        [{ type: 'ACT2_UNLOCKED', submittedNpcId: 'dwarf_smith_01', legalStatus: 'ENVOY', convictCleared: false, endingVariant: 'SOVEREIGN_PACT' }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        act2Pact.text,
+        'Mảnh Báu Vật Rạn Vỡ từ chu kỳ hai trăm năm trước được niêm phong làm vật chứng gửi thẳng tới Sảnh Pháp Chế. Với cả Lăng Kính Thực Tại nguyên vẹn lẫn chứng cứ ngoài thực địa trong tay, ngươi đã đủ tư cách bước vào buổi trình diện của Thượng đỉnh Đế Quốc — nơi sự thật về Tàn Lũy Ngoại Giới đang chờ được lật mở.',
+        'ACT2_UNLOCKED SOVEREIGN_PACT retro-patched verbatim per STYLE_GLOSSARY 8.5',
+      );
+
+      const [act2Keep] = ps.translateEvents(
+        [{ type: 'ACT2_UNLOCKED', submittedNpcId: 'sanctum_agent_01', legalStatus: 'OUTLAW', convictCleared: false, endingVariant: 'SUMMONER_BLADE' }],
+        75,
+        'KEEP',
+      );
+      assertEqual(act2Keep.isTruth, false, 'ACT2_UNLOCKED KEEP isTruth = false');
+      assertEqual(act2Keep.isSystem, true, 'ACT2_UNLOCKED KEEP isSystem = true');
+      assert(!act2Keep.text.includes('Thánh Viện'), 'ACT2_UNLOCKED KEEP has 0% Thánh Viện leak');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: Build 4x4 options (beastkin & runecaster 0% spoiler/DEF/typo), INSPECT_RELIC DisplayItem, predator_instinct & Rune Trap logs, and Glossary Hygiene Audit',
+    run: () => {
+      // 1. Build 4x4 options
+      const opts = ps.getBuildOptions();
+      const beastOpt = opts.races.find((r) => r.id === 'beastkin')!;
+      assertEqual(beastOpt.systemHeader, '[HỆ THỐNG]: Thú Nhân', 'beastkin systemHeader');
+      assertEqual(beastOpt.traitName, 'Bản Năng Săn Đuổi', 'beastkin traitName');
+      assertEqual(beastOpt.maxHpBonus, 5, 'beastkin +5 HP');
+      assertEqual(beastOpt.attackBonus, 1, 'beastkin +1 ATK');
+
+      const runeOpt = opts.classes.find((c) => c.id === 'runecaster')!;
+      assertEqual(runeOpt.name, 'Cổ Ngữ Sư', 'runecaster name');
+      assertEqual(runeOpt.traitName, 'Bẫy Cổ Ngữ', 'runecaster traitName');
+      assert(runeOpt.traitDescription.includes('(tồn tại 4 lượt'), 'runecaster typo fixed to "tồn tại 4 lượt"');
+      assert(!runeOpt.traitDescription.includes('t tồn tại'), 'no "t tồn tại" typo');
+
+      // 2. runecaster world_relic INSPECT_RELIC DisplayItem flag (only UNDECIDED & before decoding)
+      const rcEng = new GameEngine('beastkin', 'runecaster');
+      const rcPacketBefore = ps.buildDisplayPacket(rcEng.getState(), []);
+      const rcRelicBefore = rcPacketBefore.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(rcRelicBefore.canInspectRelic, true, 'runecaster UNDECIDED exposes canInspectRelic');
+      assertEqual(rcRelicBefore.inspectActionLabel, 'Khảo sát (+5 Tỉnh táo · 0 lượt)', 'inspectActionLabel verbatim');
+
+      rcEng.handleAction({ type: 'INSPECT_RELIC' });
+      const rcPacketAfter = ps.buildDisplayPacket(rcEng.getState(), []);
+      const rcRelicAfter = rcPacketAfter.inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(rcRelicAfter.canInspectRelic, undefined, 'canInspectRelic cleared after decoding world_relic');
+
+      const nonRcEng = new GameEngine('beastkin', 'brawler');
+      const nonRcRelic = ps.buildDisplayPacket(nonRcEng.getState(), []).inventory.find((i) => i.id === 'world_relic')!;
+      assertEqual(nonRcRelic.canInspectRelic, undefined, 'non-runecaster has no canInspectRelic');
+
+      // 3. beastkin predator_instinct & runecaster Rune Trap logs (including stacked combo_strike + predator_instinct & 70-UNDECIDED 0% leak)
+      const stackedAttackLogs = ps.translateEvents(
+        [
+          {
+            type: 'ATTACKED',
+            attackerId: 'player',
+            targetId: 'ruin_sentinel_01',
+            damage: 28,
+            targetRemainingHp: 20,
+            triggeredTraitId: 'combo_strike',
+            bonusDamage: 6,
+            predatorInstinctBonus: 5,
+          },
+        ],
+        75,
+        'BREAK',
+        'beastkin',
+      );
+      assertEqual(stackedAttackLogs.length, 3, 'stacked combo_strike + predator_instinct emits 3 log entries');
+      assertEqual(stackedAttackLogs[1].text, '[Liên Hoàn Quyền: +6 sát thương!]', 'combo_strike log preserved');
+      assertEqual(stackedAttackLogs[2].text, '[Bản Năng Săn Đuổi: +5 sát thương!]', 'predator_instinct log verbatim');
+
+      const [trapPlaced] = ps.translateEvents(
+        [{ type: 'RUNE_TRAP_PLACED', position: { x: 4, y: 4 }, remainingTurns: 4, damage: 14 }],
+        10,
+        'UNDECIDED',
+      );
+      assertEqual(trapPlaced.text, '[Bẫy Cổ Ngữ: Khắc cổ ngữ xuống nền đá (4 lượt).]', 'RUNE_TRAP_PLACED verbatim');
+
+      const [trapTrigBreak] = ps.translateEvents(
+        [{ type: 'RUNE_TRAP_TRIGGERED', entityId: 'ruin_sentinel_01', damage: 14, targetRemainingHp: 91, position: { x: 4, y: 4 } }],
+        75,
+        'BREAK',
+      );
+      assertEqual(
+        trapTrigBreak.text,
+        '[Bẫy Cổ Ngữ kích hoạt: Gây 14 sát thương lên Thủ Vệ Bất Tử Tàn Lũy!]',
+        'RUNE_TRAP_TRIGGERED BREAK verbatim',
+      );
+      assertEqual(trapTrigBreak.noPrefix, true, 'RUNE_TRAP_TRIGGERED BREAK has noPrefix = true');
+
+      const [trapTrigKeep] = ps.translateEvents(
+        [{ type: 'RUNE_TRAP_TRIGGERED', entityId: 'ruin_sentinel_01', damage: 14, targetRemainingHp: 91, position: { x: 4, y: 4 } }],
+        75,
+        'KEEP',
+      );
+      assertEqual(
+        trapTrigKeep.text,
+        '[Bẫy Cổ Ngữ kích hoạt: Gây 14 sát thương lên Cốt Ma Giáp Cổ!]',
+        'RUNE_TRAP_TRIGGERED KEEP uses illusion name',
+      );
+      assertEqual(trapTrigKeep.isTruth, false, 'RUNE_TRAP_TRIGGERED KEEP isTruth = false');
+
+      const [trapTrig70] = ps.translateEvents(
+        [{ type: 'RUNE_TRAP_TRIGGERED', entityId: 'ruin_sentinel_01', damage: 14, targetRemainingHp: 91, position: { x: 4, y: 4 } }],
+        70,
+        'UNDECIDED',
+      );
+      assertEqual(trapTrig70.isTruth, false, 'RUNE_TRAP_TRIGGERED 70-UNDECIDED blocks [SỰ THẬT] leak');
+
+      const [trapExpired] = ps.translateEvents(
+        [{ type: 'RUNE_TRAP_EXPIRED', position: { x: 4, y: 4 } }],
+        10,
+        'UNDECIDED',
+      );
+      assertEqual(trapExpired.text, '[Bẫy Cổ Ngữ đã tan biến khỏi nền đá.]', 'RUNE_TRAP_EXPIRED log');
+
+      // 4. Glossary Hygiene Audit across all Phase 8A outputs (0% archaic terms, 0% "ấn" root words, 0% typo)
+      const forbiddenPatterns = [
+        'Công Đường',
+        'Ban Mật Tấu',
+        'Mật thư Thượng đỉnh',
+        'triệu kiến',
+        'bàn tay xương',
+        'sau lớp mũ trụ',
+        't tồn tại',
+        'cổ ấn',
+        'văn ấn',
+        'dấu ấn',
+        'ấn ký',
+        'phong ấn',
+      ];
+      const auditCorpus = JSON.stringify([
+        opts,
+        ps.getEndingDisplay('SUMMONER_BLADE', 'KEEP'),
+        ps.getEndingDisplay('SUMMONER_BLADE', 'BREAK'),
+        ps.getEndingDisplay('AWAKENED', 'BREAK'),
+        ps.getEndingDisplay('SOVEREIGN_PACT', 'BREAK'),
+        ps.translateEvents(
+          [
+            { type: 'TRIBUNAL_TRANSITIONED', resolution: 'ENVOY', toRoomId: 'room_market_street', to: { x: 1, y: 3 }, silverGranted: 40 },
+            { type: 'ACT2_UNLOCKED', submittedNpcId: 'dwarf_smith_01', legalStatus: 'ENVOY', convictCleared: false, endingVariant: 'SOVEREIGN_PACT' },
+            { type: 'ACT2_UNLOCKED', submittedNpcId: 'beast_warden_01', legalStatus: 'CITIZEN', convictCleared: true, endingVariant: 'AWAKENED' },
+            { type: 'ACT2_UNLOCKED', submittedNpcId: 'sewer_broker_01', legalStatus: 'CITIZEN', convictCleared: false, endingVariant: 'SUMMONER_BLADE' },
+            { type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_court_hall', position: { x: 3, y: 6 } },
+            { type: 'ROOM_AMBIENT_OBSERVED', roomId: 'room_outer_ruins', position: { x: 1, y: 4 } },
+            { type: 'GATE_LOCKED', roomId: 'room_market_street', reason: 'COURT_HALL_UNSUMMONED' },
+            { type: 'GATE_LOCKED', roomId: 'room_abandoned_border', reason: 'OUTER_RUINS_LOCKED' },
+            { type: 'RUNE_TRAP_PLACED', position: { x: 2, y: 2 }, remainingTurns: 4, damage: 14 },
+            { type: 'RUNE_TRAP_EXPIRED', position: { x: 2, y: 2 } },
+            { type: 'RUNE_LORE_DECODED', sourceId: 'ruin_rune_tablet', lucidityGain: 0, deepRead: true },
+          ],
+          75,
+          'BREAK',
+          'beastkin',
+          'ENVOY',
+        ),
+      ]);
+      for (const forbidden of forbiddenPatterns) {
+        assert(
+          !auditCorpus.includes(forbidden),
+          `Phase 8A Glossary Hygiene: must NOT contain forbidden term "${forbidden}"`,
+        );
+      }
     },
   },
 ];
