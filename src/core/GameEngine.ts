@@ -49,19 +49,30 @@ const MARKET_STREET_ROOM_ID = 'room_market_street';
 const PENAL_OUTPOST_ROOM_ID = 'room_penal_outpost';
 const OUTER_SEWER_ROOM_ID = 'room_outer_sewer';
 const ABANDONED_BORDER_ROOM_ID = 'room_abandoned_border';
+const COURT_HALL_ROOM_ID = 'room_court_hall';
+const OUTER_RUINS_ROOM_ID = 'room_outer_ruins';
 const AMBIENT_VISITED_ROOM_IDS = new Set([
   MARKET_STREET_ROOM_ID,
   PENAL_OUTPOST_ROOM_ID,
   OUTER_SEWER_ROOM_ID,
   ABANDONED_BORDER_ROOM_ID,
+  COURT_HALL_ROOM_ID,
+  OUTER_RUINS_ROOM_ID,
 ]);
 const BORDER_PATROL_AGGRO_RADIUS = 5;
 const HOSTILE_DESERTER_AGGRO_RADIUS = 4;
+const RUIN_SENTINEL_AGGRO_RADIUS = 6;
+const SANCTUM_HUNTER_BREAK_WARN_RADIUS = 3;
+const SANCTUM_HUNTER_BREAK_PLAYER_RADIUS = 4;
+const DEFAULT_RUNE_TRAP_DAMAGE = 14;
+const DEFAULT_RUNE_TRAP_DURATION = 4;
+const DEFAULT_RUNE_DECODE_LUCIDITY = 5;
 const DEPOT_AMBIENT_MAX_X = 3;
 const SUMMONER_BLESSING_ID = 'summoner_blessing';
 const RELIC_CLARITY_ID = 'relic_clarity';
 const WORLD_RELIC_ID = 'world_relic';
 const SHATTERED_RELIC_SHARD_ID = 'shattered_relic_shard';
+const NOBLE_PATRON_LETTER_ID = 'noble_patron_letter';
 const BORDER_RATION_PACK_ID = 'border_ration_pack';
 const DEFAULT_RATION_PRICE = 15;
 const HUB_REST_COST = 10;
@@ -72,6 +83,9 @@ const CAPTAIN_ENTITY_ID = 'captain_01';
 const MERCHANT_ENTITY_ID = 'merchant_01';
 const MAGISTRATE_ENTITY_ID = 'magistrate_01';
 const SCRIBE_ENTITY_ID = 'scribe_01';
+const BORDER_STELE_ENTITY_ID = 'border_stele_200';
+const RUIN_RUNE_TABLET_ENTITY_ID = 'ruin_rune_tablet';
+const SANCTUM_HUNTER_ENTITY_ID = 'sanctum_hunter_01';
 const HEALING_TONIC_ID = 'healing_tonic';
 const PATROL_BADGE_ID = 'patrol_badge';
 const LUCIDITY_ON_OUTPOST_MILESTONE = 15;
@@ -89,6 +103,7 @@ interface ItemJsonConfig {
   healAmount?: number;
   buyPrice?: number;
   isRelicShard?: boolean;
+  isPatronLetter?: boolean;
   isWorldRelic?: boolean;
   keepDamage?: number;
   keepHeal?: number;
@@ -171,6 +186,11 @@ export function createInitialState(
     convictCleared: false,
     relicShardGlitchTriggered: false,
     submittedShardNpcId: null,
+    act2Unlocked: false,
+    activeRuneTrap: null,
+    decodedRuneSourceIds: [],
+    hunterDeliveredLetter: false,
+    submittedLetterNpcId: null,
     lucidity: 0,
     isGameOver: false,
     filterChoice: 'UNDECIDED',
@@ -352,12 +372,17 @@ export class GameEngine {
 
     const events: GameEvent[] = [];
 
+    if (action.type === 'INSPECT_RELIC') {
+      return this.handleInspectRelic(events);
+    }
+
     if (action.type === 'WAIT') {
       this.state.keenSightTriggeredThisTurn = false;
       this.state.isGuardingFromWait =
         this.getSelectedClass().trait.waitDamageMultiplier !== undefined;
       events.push({ type: 'PLAYER_WAITED' });
-      return this.finishPlayerTurn(events);
+      const placedTrap = this.tryPlaceRuneTrap(events);
+      return this.finishPlayerTurn(events, placedTrap);
     }
 
     if (action.type === 'USE_ITEM') {
@@ -397,14 +422,7 @@ export class GameEngine {
 
     const target = this.findEntityAt(roomId, nextPos);
     if (target?.isInteractableObject === true) {
-      return [
-        {
-          type: 'OBJECT_INSPECTED',
-          entityId: target.id,
-          roomId,
-          position: { ...target.position },
-        },
-      ];
+      return this.handleInspectObject(target, roomId);
     }
 
     this.state.keenSightTriggeredThisTurn = false;
@@ -421,6 +439,102 @@ export class GameEngine {
     }
 
     return this.finishPlayerTurn(events);
+  }
+
+  private tryPlaceRuneTrap(events: GameEvent[]): boolean {
+    if (this.state.selectedClassId !== 'runecaster') {
+      return false;
+    }
+    const classTrait = this.getSelectedClass().trait;
+    const damage = classTrait.runeTrapDamage ?? DEFAULT_RUNE_TRAP_DAMAGE;
+    const remainingTurns = classTrait.runeTrapDuration ?? DEFAULT_RUNE_TRAP_DURATION;
+    const pos: Position = { ...this.state.player.position };
+    this.state.activeRuneTrap = {
+      roomId: this.state.currentRoomId,
+      position: { ...pos },
+      remainingTurns,
+      damage,
+    };
+    events.push({
+      type: 'RUNE_TRAP_PLACED',
+      position: { ...pos },
+      remainingTurns,
+      damage,
+    });
+    return true;
+  }
+
+  private handleInspectRelic(events: GameEvent[]): GameEvent[] {
+    if (
+      this.state.selectedClassId !== 'runecaster' ||
+      this.state.filterChoice !== 'UNDECIDED' ||
+      !this.state.inventory.includes(WORLD_RELIC_ID) ||
+      this.state.decodedRuneSourceIds.includes(WORLD_RELIC_ID)
+    ) {
+      return [];
+    }
+
+    this.state.decodedRuneSourceIds.push(WORLD_RELIC_ID);
+    const decodeGain =
+      this.getSelectedClass().trait.runeDecodeLucidity ?? DEFAULT_RUNE_DECODE_LUCIDITY;
+    this.addLucidity(decodeGain, 'natural', events);
+    events.push({
+      type: 'RUNE_LORE_DECODED',
+      sourceId: WORLD_RELIC_ID,
+      lucidityGain: decodeGain,
+      deepRead: false,
+    });
+    this.checkFilterThreshold(events);
+    return events;
+  }
+
+  private handleInspectObject(target: EntityState, roomId: string): GameEvent[] {
+    const pos: Position = { ...target.position };
+    const events: GameEvent[] = [
+      {
+        type: 'OBJECT_INSPECTED',
+        entityId: target.id,
+        roomId,
+        position: { ...pos },
+      },
+    ];
+
+    const isRuneSource =
+      target.id === BORDER_STELE_ENTITY_ID ||
+      target.id === RUIN_RUNE_TABLET_ENTITY_ID;
+    if (this.state.selectedClassId !== 'runecaster' || !isRuneSource) {
+      return events;
+    }
+
+    const isTablet = target.id === RUIN_RUNE_TABLET_ENTITY_ID;
+    const canGainLucidity =
+      this.state.filterChoice === 'UNDECIDED' &&
+      !this.state.decodedRuneSourceIds.includes(target.id);
+
+    if (canGainLucidity) {
+      this.state.decodedRuneSourceIds.push(target.id);
+      const decodeGain =
+        this.getSelectedClass().trait.runeDecodeLucidity ?? DEFAULT_RUNE_DECODE_LUCIDITY;
+      this.addLucidity(decodeGain, 'natural', events);
+      events.push({
+        type: 'RUNE_LORE_DECODED',
+        sourceId: target.id,
+        lucidityGain: decodeGain,
+        deepRead: isTablet,
+        position: { ...pos },
+      });
+      this.checkFilterThreshold(events);
+    } else if (isTablet) {
+      events.push({
+        type: 'RUNE_LORE_DECODED',
+        sourceId: target.id,
+        lucidityGain: 0,
+        deepRead: true,
+        position: { ...pos },
+      });
+    }
+
+    return events;
   }
 
   private getGateLockReason(
@@ -454,6 +568,20 @@ export class GameEngine {
     if (door.isExpeditionGate === true && !this.state.hasAcceptedExpedition) {
       return 'EXPEDITION_UNBRIEFED';
     }
+    if (door.isCourtHallGate === true) {
+      if (this.state.legalStatus === 'CONVICT') {
+        return 'CONVICT_BARRED';
+      }
+      if (this.state.legalStatus === 'OUTLAW') {
+        return 'OUTLAW_LOCKDOWN';
+      }
+      if (!this.state.act2Unlocked) {
+        return 'COURT_HALL_UNSUMMONED';
+      }
+    }
+    if (door.isOuterRuinsGate === true && !this.state.act2Unlocked) {
+      return 'OUTER_RUINS_LOCKED';
+    }
     if (door.targetRoomId === MARKET_STREET_ROOM_ID) {
       if (this.state.legalStatus === 'CONVICT') {
         return 'CONVICT_BARRED';
@@ -481,6 +609,7 @@ export class GameEngine {
     this.state.currentRoomId = ABANDONED_BORDER_ROOM_ID;
     this.state.player.roomId = ABANDONED_BORDER_ROOM_ID;
     this.state.player.position = { ...safePos };
+    this.state.activeRuneTrap = null;
     this.state.lastAttackedTargetId = null;
     this.state.consecutiveHitsOnTarget = 0;
     this.state.isGuardingFromWait = false;
@@ -506,7 +635,10 @@ export class GameEngine {
     this.tryTriggerVisitedAmbient(ABANDONED_BORDER_ROOM_ID, events);
   }
 
-  private finishPlayerTurn(events: GameEvent[]): GameEvent[] {
+  private finishPlayerTurn(
+    events: GameEvent[],
+    skipTrapDecay = false,
+  ): GameEvent[] {
     this.checkFilterThreshold(events);
     const transitionedOutOfTribunal = events.some(
       (event) => event.type === 'TRIBUNAL_TRANSITIONED',
@@ -521,9 +653,34 @@ export class GameEngine {
       !this.state.isGameOver
     ) {
       this.runRoomAi(events);
+      if (!skipTrapDecay) {
+        this.tickActiveRuneTrap(events);
+      }
       this.checkFilterThreshold(events);
     }
     return events;
+  }
+
+  private tickActiveRuneTrap(events: GameEvent[]): void {
+    const trap = this.state.activeRuneTrap;
+    if (
+      !trap ||
+      trap.roomId !== this.state.currentRoomId ||
+      this.state.isGameOver ||
+      this.state.endingId !== null
+    ) {
+      return;
+    }
+
+    trap.remainingTurns -= 1;
+    if (trap.remainingTurns <= 0) {
+      const expiredPos: Position = { ...trap.position };
+      this.state.activeRuneTrap = null;
+      events.push({
+        type: 'RUNE_TRAP_EXPIRED',
+        position: expiredPos,
+      });
+    }
   }
 
   private canTalkTo(target: EntityState): boolean {
@@ -532,6 +689,13 @@ export class GameEngine {
     }
     if (target.isHubNpc === true) {
       return true;
+    }
+    if (target.aiBehavior === 'sanctum_hunter') {
+      return (
+        this.state.filterChoice !== 'BREAK' &&
+        target.provoked === false &&
+        !this.state.hunterDeliveredLetter
+      );
     }
     if (
       target.aiBehavior === 'inner_magistrate' &&
@@ -554,6 +718,44 @@ export class GameEngine {
 
   private handleTalk(target: EntityState, events: GameEvent[]): void {
     this.state.isGuardingFromWait = false;
+
+    if (target.id === SANCTUM_HUNTER_ENTITY_ID) {
+      this.state.hunterDeliveredLetter = true;
+      target.dropItemId = undefined;
+      events.push({
+        type: 'DIALOGUE_SPOKEN',
+        entityId: target.id,
+        isRescueTalk: true,
+      });
+
+      let addedToInventory = false;
+      let letterPos: Position = { ...this.state.player.position };
+      if (this.state.inventory.length < MAX_INVENTORY_SLOTS) {
+        this.state.inventory.push(NOBLE_PATRON_LETTER_ID);
+        addedToInventory = true;
+      } else {
+        const dropPos = this.findAdjacentFloorPosition(
+          this.state.currentRoomId,
+          this.state.player.position,
+        );
+        letterPos = { ...dropPos };
+        this.state.groundItems.push({
+          itemId: NOBLE_PATRON_LETTER_ID,
+          roomId: this.state.currentRoomId,
+          position: { ...dropPos },
+        });
+        events.push({ type: 'INVENTORY_FULL', maxSlots: MAX_INVENTORY_SLOTS });
+      }
+
+      events.push({
+        type: 'PATRON_LETTER_RECEIVED',
+        fromEntityId: target.id,
+        addedToInventory,
+        position: letterPos,
+      });
+      return;
+    }
+
     const hasBadge = this.state.inventory.includes(PATROL_BADGE_ID);
     const isCaptain = target.id === CAPTAIN_ENTITY_ID;
     const isMagistrate = target.id === MAGISTRATE_ENTITY_ID;
@@ -600,6 +802,19 @@ export class GameEngine {
     }
   }
 
+  private findAdjacentFloorPosition(roomId: string, center: Position): Position {
+    for (const direction of ALL_DIRECTIONS) {
+      const candidate = getNextPosition(center, direction);
+      if (
+        getTileType(roomId, candidate.x, candidate.y) === 'FLOOR' &&
+        !this.findEntityAt(roomId, candidate)
+      ) {
+        return { ...candidate };
+      }
+    }
+    return { ...center };
+  }
+
   private handleChooseHubAction(choice: HubActionChoice, events: GameEvent[]): void {
     const activeId = this.state.activeHubNpcId;
     if (!activeId) return;
@@ -625,25 +840,27 @@ export class GameEngine {
     const role = npc.hubRole;
 
     if (choice === 'SUBMIT_RELIC_SHARD') {
+      if (role === 'court_inquisitor') return;
       const shardIdx = this.state.inventory.indexOf(SHATTERED_RELIC_SHARD_ID);
       if (shardIdx === -1) return;
 
       this.state.inventory.splice(shardIdx, 1);
       this.state.activeHubNpcId = null;
       this.state.submittedShardNpcId = npc.id;
+      this.state.act2Unlocked = true;
 
       const hasWorldRelic = this.state.inventory.includes(WORLD_RELIC_ID);
       let silverReward = 60;
       let clearedConvictStatus = false;
-      let endingId: EndingId = 'AWAKENED';
+      let endingVariant: EndingId = 'AWAKENED';
 
       if (role === 'market_smith') {
         if (this.state.legalStatus === 'ENVOY' && hasWorldRelic) {
           silverReward = 70;
-          endingId = 'SOVEREIGN_PACT';
+          endingVariant = 'SOVEREIGN_PACT';
         } else {
           silverReward = 60;
-          endingId = 'AWAKENED';
+          endingVariant = 'AWAKENED';
         }
       } else if (role === 'penal_warden') {
         if (this.state.legalStatus === 'CONVICT') {
@@ -651,21 +868,20 @@ export class GameEngine {
           this.state.legalStatus = 'CITIZEN';
           this.state.convictCleared = true;
           clearedConvictStatus = true;
-          endingId = 'AWAKENED';
+          endingVariant = 'AWAKENED';
         } else if (this.state.legalStatus === 'ENVOY' && hasWorldRelic) {
           silverReward = 70;
-          endingId = 'SOVEREIGN_PACT';
+          endingVariant = 'SOVEREIGN_PACT';
         } else {
           silverReward = 60;
-          endingId = 'AWAKENED';
+          endingVariant = 'AWAKENED';
         }
       } else {
         silverReward = this.state.filterChoice === 'BREAK' ? 70 : 60;
-        endingId = 'SUMMONER_BLADE';
+        endingVariant = 'SUMMONER_BLADE';
       }
 
       this.state.silver += silverReward;
-      this.state.endingId = endingId;
 
       events.push({
         type: 'RELIC_SHARD_SUBMITTED',
@@ -673,6 +889,62 @@ export class GameEngine {
         silverReward,
         remainingSilver: this.state.silver,
         clearedConvictStatus,
+        endingId: endingVariant,
+      });
+      events.push({
+        type: 'ACT2_UNLOCKED',
+        submittedNpcId: npc.id,
+        legalStatus: this.state.legalStatus,
+        convictCleared: clearedConvictStatus,
+        endingVariant,
+      });
+      return;
+    }
+
+    if (choice === 'SUBMIT_PATRON_LETTER') {
+      if (role === 'market_smith') return;
+      if (role === 'sewer_broker' && this.state.filterChoice !== 'BREAK') return;
+      if (role === 'penal_warden' && this.state.filterChoice !== 'BREAK') return;
+      if (role === 'court_inquisitor' && this.state.filterChoice !== 'BREAK') return;
+
+      const letterIdx = this.state.inventory.indexOf(NOBLE_PATRON_LETTER_ID);
+      if (letterIdx === -1) return;
+
+      this.state.inventory.splice(letterIdx, 1);
+      this.state.activeHubNpcId = null;
+      this.state.submittedLetterNpcId = npc.id;
+
+      const hasWorldRelic = this.state.inventory.includes(WORLD_RELIC_ID);
+      let silverReward = 85;
+      let endingId: EndingId = 'AWAKENED';
+
+      if (role === 'court_inquisitor') {
+        if (this.state.legalStatus === 'ENVOY' && hasWorldRelic) {
+          silverReward = 100;
+          endingId = 'SOVEREIGN_PACT';
+        } else {
+          silverReward = 85;
+          endingId = 'AWAKENED';
+        }
+      } else if (role === 'penal_warden') {
+        silverReward = this.state.legalStatus === 'CONVICT' ? 80 : 85;
+        endingId = 'AWAKENED';
+      } else if (role === 'sewer_broker') {
+        silverReward = 95;
+        endingId = 'SUMMONER_BLADE';
+      } else {
+        silverReward = this.state.filterChoice === 'BREAK' ? 95 : 80;
+        endingId = 'SUMMONER_BLADE';
+      }
+
+      this.state.silver += silverReward;
+      this.state.endingId = endingId;
+
+      events.push({
+        type: 'PATRON_LETTER_SUBMITTED',
+        entityId: npc.id,
+        silverReward,
+        remainingSilver: this.state.silver,
         endingId,
       });
       events.push({
@@ -762,6 +1034,7 @@ export class GameEngine {
     this.state.currentRoomId = targetRoomId;
     this.state.player.roomId = targetRoomId;
     this.state.player.position = { ...safePos };
+    this.state.activeRuneTrap = null;
     this.state.lastAttackedTargetId = null;
     this.state.consecutiveHitsOnTarget = 0;
     this.state.keenSightTriggeredThisTurn = false;
@@ -813,6 +1086,7 @@ export class GameEngine {
       this.state.currentRoomId = INNER_COURT_ROOM_ID;
       this.state.player.roomId = INNER_COURT_ROOM_ID;
       this.state.player.position = { ...safePos };
+      this.state.activeRuneTrap = null;
       this.state.lastAttackedTargetId = null;
       this.state.consecutiveHitsOnTarget = 0;
       this.state.keenSightTriggeredThisTurn = false;
@@ -1104,6 +1378,13 @@ export class GameEngine {
       healAmount: actualHeal,
       appliedModifierId: modifierId,
     });
+    if (this.state.legalStatus === 'ENVOY') {
+      this.state.legalStatus = 'CITIZEN';
+      events.push({
+        type: 'ENVOY_DEMOTED',
+        newStatus: 'CITIZEN',
+      });
+    }
     return true;
   }
 
@@ -1117,7 +1398,10 @@ export class GameEngine {
         entity.roomId !== roomId ||
         entity.hp <= 0 ||
         entity.isHubNpc === true ||
-        entity.isInteractableObject === true
+        entity.isInteractableObject === true ||
+        (entity.id === SANCTUM_HUNTER_ENTITY_ID &&
+          this.state.filterChoice !== 'BREAK' &&
+          !entity.provoked)
       ) {
         continue;
       }
@@ -1167,6 +1451,7 @@ export class GameEngine {
     this.state.currentRoomId = targetRoomId;
     this.state.player.roomId = targetRoomId;
     this.state.player.position = safePos;
+    this.state.activeRuneTrap = null;
     this.state.lastAttackedTargetId = null;
     this.state.consecutiveHitsOnTarget = 0;
     this.state.isRiposteReady = false;
@@ -1342,6 +1627,7 @@ export class GameEngine {
     }
 
     const classTrait = this.getSelectedClass().trait;
+    const raceTrait = this.getSelectedRace().trait;
     let bonusDamage = 0;
     let triggeredTraitId: AttackTraitId | undefined;
 
@@ -1364,7 +1650,15 @@ export class GameEngine {
       triggeredTraitId = 'combo_strike';
     }
 
-    const damage = this.getEffectiveAttack(this.state.player) + bonusDamage;
+    const predatorInstinctBonus =
+      raceTrait.lowHpBonusDamage && target.hp * 2 < target.maxHp
+        ? raceTrait.lowHpBonusDamage
+        : 0;
+
+    const damage =
+      this.getEffectiveAttack(this.state.player) +
+      bonusDamage +
+      predatorInstinctBonus;
     const targetPosition: Position = { ...target.position };
     target.hp = Math.max(0, target.hp - damage);
 
@@ -1376,6 +1670,7 @@ export class GameEngine {
       targetRemainingHp: target.hp,
       targetPosition,
       ...(triggeredTraitId ? { triggeredTraitId, bonusDamage } : {}),
+      ...(predatorInstinctBonus > 0 ? { predatorInstinctBonus } : {}),
     });
 
     this.applyAttackConsequences(target, events);
@@ -1434,23 +1729,37 @@ export class GameEngine {
     events: GameEvent[],
     killedByPlayer = true,
   ): void {
+    const dropPos: Position = { ...target.position };
+    const droppedItemId = target.dropItemId;
     events.push({ type: 'ENTITY_DIED', entityId: target.id });
 
-    if (target.dropItemId) {
+    if (droppedItemId) {
       this.state.groundItems.push({
-        itemId: target.dropItemId,
+        itemId: droppedItemId,
         roomId: target.roomId,
-        position: { ...target.position },
+        position: { ...dropPos },
       });
       events.push({
         type: 'ITEM_DROPPED',
-        itemId: target.dropItemId,
+        itemId: droppedItemId,
         entityId: target.id,
-        position: { ...target.position },
+        position: { ...dropPos },
       });
     }
 
     this.state.entities = this.state.entities.filter((entity) => entity.id !== target.id);
+
+    if (
+      target.id === SANCTUM_HUNTER_ENTITY_ID &&
+      !killedByPlayer &&
+      droppedItemId === NOBLE_PATRON_LETTER_ID
+    ) {
+      events.push({
+        type: 'SANCTUM_HUNTER_FALLEN',
+        position: { ...dropPos },
+        droppedItemId,
+      });
+    }
 
     if (killedByPlayer) {
       if (target.faction === 'empire_guard') {
@@ -1632,6 +1941,10 @@ export class GameEngine {
         this.runBorderPatrolAi(entity, events);
       } else if (entity.aiBehavior === 'hostile_deserter') {
         this.runHostileDeserterAi(entity, events);
+      } else if (entity.aiBehavior === 'ruin_sentinel') {
+        this.runRuinSentinelAi(entity, events);
+      } else if (entity.aiBehavior === 'sanctum_hunter') {
+        this.runSanctumHunterAi(entity, events);
       }
 
       if (
@@ -1684,6 +1997,7 @@ export class GameEngine {
         from,
         to: { ...bestPosition },
       });
+      this.checkRuneTrapTrigger(entity, events);
     } else {
       entity.lastPos = undefined;
       this.emitCombatBarkOnce(entity, events);
@@ -1710,7 +2024,7 @@ export class GameEngine {
       return;
     }
 
-    this.moveEntityToward(entity, playerPos);
+    this.moveEntityToward(entity, playerPos, events);
   }
 
   private runBorderPatrolAi(entity: EntityState, events: GameEvent[]): void {
@@ -1763,7 +2077,7 @@ export class GameEngine {
       if (bestDist === 1) {
         this.executeEnemyAttackOnPlayer(entity, events);
       } else {
-        this.moveEntityToward(entity, this.state.player.position);
+        this.moveEntityToward(entity, this.state.player.position, events);
       }
       return;
     }
@@ -1789,7 +2103,7 @@ export class GameEngine {
       return;
     }
 
-    this.moveEntityToward(entity, npcTarget.position);
+    this.moveEntityToward(entity, npcTarget.position, events);
   }
 
   private runHostileDeserterAi(entity: EntityState, events: GameEvent[]): void {
@@ -1867,7 +2181,7 @@ export class GameEngine {
       if (chosenTarget.dist === 1) {
         this.executeEnemyAttackOnPlayer(entity, events);
       } else {
-        this.moveEntityToward(entity, this.state.player.position);
+        this.moveEntityToward(entity, this.state.player.position, events);
       }
       return;
     }
@@ -1892,7 +2206,186 @@ export class GameEngine {
       return;
     }
 
-    this.moveEntityToward(entity, npcTarget.position);
+    this.moveEntityToward(entity, npcTarget.position, events);
+  }
+
+  private runRuinSentinelAi(entity: EntityState, events: GameEvent[]): void {
+    const roomId = entity.roomId;
+    const playerDist = getManhattanDistance(entity.position, this.state.player.position);
+
+    let bestNpc: EntityState | null = null;
+    let bestNpcDist = Infinity;
+
+    for (const other of this.state.entities) {
+      if (
+        other.id === entity.id ||
+        other.roomId !== roomId ||
+        other.hp <= 0 ||
+        other.isHubNpc === true ||
+        other.isInteractableObject === true
+      ) {
+        continue;
+      }
+      const dist = getManhattanDistance(entity.position, other.position);
+      if (!entity.provoked && dist > RUIN_SENTINEL_AGGRO_RADIUS) {
+        continue;
+      }
+      if (dist < bestNpcDist) {
+        bestNpcDist = dist;
+        bestNpc = other;
+      }
+    }
+
+    const playerInRange = entity.provoked || playerDist <= RUIN_SENTINEL_AGGRO_RADIUS;
+
+    let chosenTarget:
+      | { kind: 'player'; dist: number }
+      | { kind: 'npc'; entity: EntityState; dist: number }
+      | null = null;
+
+    if (bestNpc && playerInRange) {
+      if (bestNpcDist < playerDist) {
+        chosenTarget = { kind: 'npc', entity: bestNpc, dist: bestNpcDist };
+      } else if (playerDist < bestNpcDist) {
+        chosenTarget = { kind: 'player', dist: playerDist };
+      } else {
+        // Tie-break: prefer sanctum_hunter_01 if adjacent (dist === 1), else player
+        chosenTarget =
+          bestNpcDist === 1 && bestNpc.id === SANCTUM_HUNTER_ENTITY_ID
+            ? { kind: 'npc', entity: bestNpc, dist: bestNpcDist }
+            : { kind: 'player', dist: playerDist };
+      }
+    } else if (bestNpc) {
+      chosenTarget = { kind: 'npc', entity: bestNpc, dist: bestNpcDist };
+    } else if (playerInRange) {
+      chosenTarget = { kind: 'player', dist: playerDist };
+    }
+
+    if (!chosenTarget) {
+      entity.lastPos = undefined;
+      return;
+    }
+
+    if (chosenTarget.kind === 'player') {
+      if (chosenTarget.dist === 1) {
+        this.executeEnemyAttackOnPlayer(entity, events);
+      } else {
+        this.moveEntityToward(entity, this.state.player.position, events);
+      }
+      return;
+    }
+
+    const npcTarget = chosenTarget.entity;
+    if (chosenTarget.dist === 1) {
+      entity.lastPos = undefined;
+      const damage = entity.attack;
+      npcTarget.hp = Math.max(0, npcTarget.hp - damage);
+      events.push({
+        type: 'NPC_ATTACKED_NPC',
+        attackerId: entity.id,
+        targetId: npcTarget.id,
+        damage,
+        targetRemainingHp: npcTarget.hp,
+        attackerPosition: { ...entity.position },
+        targetPosition: { ...npcTarget.position },
+      });
+      if (npcTarget.hp === 0) {
+        this.handleEntityDefeat(npcTarget, events, false);
+      }
+      return;
+    }
+
+    this.moveEntityToward(entity, npcTarget.position, events);
+  }
+
+  private runSanctumHunterAi(entity: EntityState, events: GameEvent[]): void {
+    const roomId = entity.roomId;
+    const playerDist = getManhattanDistance(entity.position, this.state.player.position);
+
+    const adjacentSentinel = this.state.entities.find(
+      (other) =>
+        other.id !== entity.id &&
+        other.roomId === roomId &&
+        other.hp > 0 &&
+        other.isInteractableObject !== true &&
+        other.faction === 'ruin_sentinel' &&
+        getManhattanDistance(entity.position, other.position) === 1,
+    );
+
+    if (this.state.filterChoice !== 'BREAK') {
+      if (entity.provoked) {
+        if (playerDist === 1) {
+          this.executeEnemyAttackOnPlayer(entity, events);
+        } else {
+          this.moveEntityToward(entity, this.state.player.position, events);
+        }
+        return;
+      }
+
+      // Hold ground in KEEP/UNDECIDED so the 3-4 turn rescue window stays reliable
+      entity.lastPos = undefined;
+      if (adjacentSentinel) {
+        const damage = entity.attack;
+        adjacentSentinel.hp = Math.max(0, adjacentSentinel.hp - damage);
+        events.push({
+          type: 'NPC_ATTACKED_NPC',
+          attackerId: entity.id,
+          targetId: adjacentSentinel.id,
+          damage,
+          targetRemainingHp: adjacentSentinel.hp,
+          attackerPosition: { ...entity.position },
+          targetPosition: { ...adjacentSentinel.position },
+        });
+        if (adjacentSentinel.hp === 0) {
+          this.handleEntityDefeat(adjacentSentinel, events, false);
+        }
+      }
+      return;
+    }
+
+    // BREAK branch: hostile to player once within warn radius (<= 3) or provoked
+    if (!entity.hasWarnedPlayer && playerDist <= SANCTUM_HUNTER_BREAK_WARN_RADIUS) {
+      entity.hasWarnedPlayer = true;
+      this.setEntityProvoked(entity, true);
+      events.push({
+        type: 'DIALOGUE_SPOKEN',
+        entityId: entity.id,
+        legalStatus: this.state.legalStatus,
+        raceId: this.state.selectedRaceId,
+        isRefuseTalk: true,
+      });
+    }
+
+    if (playerDist === 1) {
+      this.executeEnemyAttackOnPlayer(entity, events);
+      return;
+    }
+
+    if (
+      (entity.provoked || playerDist <= SANCTUM_HUNTER_BREAK_PLAYER_RADIUS) &&
+      (entity.provoked || !adjacentSentinel)
+    ) {
+      this.moveEntityToward(entity, this.state.player.position, events);
+      return;
+    }
+
+    if (adjacentSentinel) {
+      entity.lastPos = undefined;
+      const damage = entity.attack;
+      adjacentSentinel.hp = Math.max(0, adjacentSentinel.hp - damage);
+      events.push({
+        type: 'NPC_ATTACKED_NPC',
+        attackerId: entity.id,
+        targetId: adjacentSentinel.id,
+        damage,
+        targetRemainingHp: adjacentSentinel.hp,
+        attackerPosition: { ...entity.position },
+        targetPosition: { ...adjacentSentinel.position },
+      });
+      if (adjacentSentinel.hp === 0) {
+        this.handleEntityDefeat(adjacentSentinel, events, false);
+      }
+    }
   }
 
   private executeEnemyAttackOnPlayer(entity: EntityState, events: GameEvent[]): void {
@@ -1965,7 +2458,69 @@ export class GameEngine {
     }
   }
 
-  private moveEntityToward(entity: EntityState, targetPos: Position): void {
+  private isHostileForRuneTrap(entity: EntityState): boolean {
+    if (
+      entity.hp <= 0 ||
+      entity.isHubNpc === true ||
+      entity.isInteractableObject === true
+    ) {
+      return false;
+    }
+    if (
+      entity.id === SANCTUM_HUNTER_ENTITY_ID &&
+      this.state.filterChoice !== 'BREAK' &&
+      !entity.provoked
+    ) {
+      return false;
+    }
+    if (
+      entity.aiBehavior === 'border_patrol' &&
+      this.state.filterChoice === 'BREAK' &&
+      !entity.provoked &&
+      this.state.legalStatus !== 'OUTLAW'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  private checkRuneTrapTrigger(entity: EntityState, events: GameEvent[]): void {
+    const trap = this.state.activeRuneTrap;
+    if (
+      !trap ||
+      trap.roomId !== entity.roomId ||
+      trap.position.x !== entity.position.x ||
+      trap.position.y !== entity.position.y ||
+      !this.isHostileForRuneTrap(entity)
+    ) {
+      return;
+    }
+
+    const trapPos: Position = { ...trap.position };
+    const damage = trap.damage;
+    this.state.activeRuneTrap = null;
+    entity.hp = Math.max(0, entity.hp - damage);
+
+    events.push({
+      type: 'RUNE_TRAP_TRIGGERED',
+      entityId: entity.id,
+      damage,
+      targetRemainingHp: entity.hp,
+      position: trapPos,
+    });
+
+    if (entity.hp === 0) {
+      this.handleEntityDefeat(entity, events, true);
+    } else {
+      this.setEntityProvoked(entity, true);
+    }
+  }
+
+  private moveEntityToward(
+    entity: EntityState,
+    targetPos: Position,
+    events?: GameEvent[],
+  ): void {
     const currentDist = getManhattanDistance(entity.position, targetPos);
     const validCandidates: Position[] = [];
     for (const direction of ALL_DIRECTIONS) {
@@ -2006,6 +2561,9 @@ export class GameEngine {
     if (bestPos) {
       entity.lastPos = { ...entity.position };
       entity.position = bestPos;
+      if (events) {
+        this.checkRuneTrapTrigger(entity, events);
+      }
     } else {
       entity.lastPos = undefined;
     }
@@ -2021,6 +2579,9 @@ export class GameEngine {
     if (alreadySpokeThisTurn) return;
 
     entity.hasSpokenCombatBark = true;
+    const isKeepBetrayal =
+      entity.aiBehavior === 'sanctum_hunter' &&
+      this.state.filterChoice !== 'BREAK';
     events.push({
       type: 'DIALOGUE_SPOKEN',
       entityId: entity.id,
@@ -2029,6 +2590,14 @@ export class GameEngine {
             legalStatus: this.state.legalStatus,
             raceId: this.state.selectedRaceId,
           }
+        : {}),
+      ...(entity.aiBehavior === 'ruin_sentinel'
+        ? { raceId: this.state.selectedRaceId }
+        : {}),
+      ...(entity.aiBehavior === 'sanctum_hunter'
+        ? isKeepBetrayal
+          ? { isKeepBetrayal: true }
+          : { raceId: this.state.selectedRaceId }
         : {}),
     });
   }

@@ -103,7 +103,7 @@
       "name": "Phố Giao Thương Nội Thành"
     },
     "layout": [
-      "####D###",
+      "###DD###",
       "#......#",
       "#..X...#",
       "D......D",
@@ -117,6 +117,12 @@
         "position": { "x": 0, "y": 3 },
         "targetRoomId": "room_inner_court",
         "spawnPosition": { "x": 6, "y": 3 }
+      },
+      {
+        "position": { "x": 3, "y": 0 },
+        "targetRoomId": "room_court_hall",
+        "spawnPosition": { "x": 3, "y": 6 },
+        "isCourtHallGate": true
       },
       {
         "position": { "x": 4, "y": 0 },
@@ -220,7 +226,7 @@
       "#........#",
       "#..X..X..#",
       "#........#",
-      "D....X...#",
+      "D....X...D",
       "#........#",
       "#..X.....#",
       "#.....XX.#",
@@ -231,12 +237,81 @@
       {
         "position": { "x": 0, "y": 4 },
         "isExpeditionReturnGate": true
+      },
+      {
+        "position": { "x": 9, "y": 4 },
+        "targetRoomId": "room_outer_ruins",
+        "spawnPosition": { "x": 1, "y": 4 },
+        "isOuterRuinsGate": true
       }
     ],
     "initialGroundItems": [
       {
         "itemId": "shattered_relic_shard",
         "position": { "x": 8, "y": 8 }
+      }
+    ]
+  },
+  "room_court_hall": {
+    "id": "room_court_hall",
+    "name": "Sảnh Pháp Chế Nội Thành",
+    "truth": {
+      "name": "Sảnh Pháp Chế Nội Thành"
+    },
+    "illusion": {
+      "name": "Sảnh Pháp Chế Nội Thành"
+    },
+    "ambient": {
+      "truth": "Sảnh đá cao vút không một hạt bụi. Bàn thu thuế đặt ngay cạnh bảng niêm yết Án Sung Quân Vĩnh Viễn, còn cuối sảnh là Chấp Pháp Quan Bất Tử đang lặng lẽ rà từng tập hồ sơ."
+    },
+    "layout": [
+      "########",
+      "#......#",
+      "#.X..X.#",
+      "#......#",
+      "#.....X#",
+      "#.X....#",
+      "#......#",
+      "###D####"
+    ],
+    "doors": [
+      {
+        "position": { "x": 3, "y": 7 },
+        "targetRoomId": "room_market_street",
+        "spawnPosition": { "x": 3, "y": 1 }
+      }
+    ]
+  },
+  "room_outer_ruins": {
+    "id": "room_outer_ruins",
+    "name": "Tàn Lũy Ngoại Giới",
+    "truth": {
+      "name": "Tàn Lũy Ngoại Giới"
+    },
+    "illusion": {
+      "name": "Tàn Lũy Ngoại Giới"
+    },
+    "ambient": {
+      "truth": "Tường thành đá xám xây khác hẳn lối bản địa nay đổ sập quá nửa, cánh cửa đại sảnh vẫn còn nguyên dấu chốt gãy từ bên trong. Dọc nền đá vỡ, các mạch cổ ngữ rạn sáng lập lòe làm tầm nhìn khẽ rung.",
+      "illusion": "Tòa lũy cổ nứt toác giữa lớp tro tàn, cánh cửa đại sảnh đóng chặt như từng giam giữ một cuộc tàn sát. Những vết khắc kỳ dị dưới nền đá rạn sáng mờ đục, tỏa hơi lạnh buốt xương."
+    },
+    "layout": [
+      "##########",
+      "#........#",
+      "#..X..X..#",
+      "#........#",
+      "D........#",
+      "#........#",
+      "#..X..X..#",
+      "#........#",
+      "#.....X..#",
+      "##########"
+    ],
+    "doors": [
+      {
+        "position": { "x": 0, "y": 4 },
+        "targetRoomId": "room_abandoned_border",
+        "spawnPosition": { "x": 8, "y": 4 }
       }
     ]
   }

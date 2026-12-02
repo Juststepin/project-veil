@@ -50,6 +50,8 @@ export interface DisplayItem {
   isWorldRelic?: boolean;
   canUse: boolean;
   actionLabel: string;
+  canInspectRelic?: boolean;
+  inspectActionLabel?: string;
   isGlitch: boolean;
   trueName: string;
   trueDescription: string;
@@ -219,12 +221,27 @@ interface DualTextEntity {
   illusion: { name: string; dialogue: string };
   talkDialogue?: string;
   raceTalkDialogue?: Partial<Record<RaceId, string>>;
+  raceStatusTalkDialogue?: Partial<Record<RaceId, Partial<Record<LegalStatus, string>>>>;
   statusTalkDialogue?: Partial<Record<LegalStatus, string>>;
+  envoyUndeadAddon?: string;
+  provokedInKeepDialogue?: string;
+  fallenInKeepLog?: string;
   refuseTalkDialogue?: string;
+  runecasterDeepRead?: {
+    truth: string;
+    illusionGlitch: string;
+  };
   submitShardDialogue?: {
     truth: string;
     illusion?: string;
     convict?: string;
+  };
+  submitLetterDialogue?: {
+    truth: string;
+    illusion?: string;
+    convict?: string;
+    beastkinAddon?: string;
+    convictBeastkinAddon?: string;
   };
   talkDialogueGuardsKilled?: string;
   talkDialogueCiviliansKilled?: string;
@@ -236,6 +253,7 @@ interface DualTextItem {
   buyPrice?: number;
   isWorldRelic?: boolean;
   isRelicShard?: boolean;
+  isPatronLetter?: boolean;
   keepDamage?: number;
   keepHeal?: number;
   breakModifierId?: string;
@@ -251,6 +269,7 @@ interface RoomMeta {
   name: string;
   truth?: { name: string };
   illusion?: { name: string };
+  ambient?: { truth: string; illusion?: string };
 }
 
 const ENTITY_CATALOG = entitiesData as Record<string, DualTextEntity>;
@@ -264,15 +283,20 @@ const SUMMONER_BLESSING_ID = 'summoner_blessing';
 const WORLD_RELIC_ID = 'world_relic';
 const BORDER_RATION_PACK_ID = 'border_ration_pack';
 const SHATTERED_RELIC_SHARD_ID = 'shattered_relic_shard';
+const NOBLE_PATRON_LETTER_ID = 'noble_patron_letter';
 const DEFAULT_RATION_PRICE = 15;
 const HUB_REST_COST = 10;
 const CAPTAIN_ENTITY_ID = 'captain_01';
 const MAGISTRATE_ENTITY_ID = 'magistrate_01';
+const COURT_INQUISITOR_ENTITY_ID = 'court_inquisitor_01';
+const SANCTUM_HUNTER_ENTITY_ID = 'sanctum_hunter_01';
 const INNER_COURT_ROOM_ID = 'room_inner_court';
 const MARKET_STREET_ROOM_ID = 'room_market_street';
 const PENAL_OUTPOST_ROOM_ID = 'room_penal_outpost';
 const OUTER_SEWER_ROOM_ID = 'room_outer_sewer';
 const ABANDONED_BORDER_ROOM_ID = 'room_abandoned_border';
+const COURT_HALL_ROOM_ID = 'room_court_hall';
+const OUTER_RUINS_ROOM_ID = 'room_outer_ruins';
 
 export const BOSS_PROMPT_TEXT = {
   title: 'Đội Trưởng Kiểm Soát đang chờ ngươi hạ tay. Ngươi sẽ làm gì?',
@@ -456,12 +480,20 @@ export class PerceptionService {
     filterChoice: FilterChoice,
     checkpointResolution: CheckpointResolution = 'UNRESOLVED',
     legalStatus: LegalStatus = 'UNREGISTERED',
+    hunterDeliveredLetter = false,
   ): boolean {
     if (entity.isInteractableObject === true) {
       return false;
     }
     if (entity.isHubNpc === true) {
       return true;
+    }
+    if (entity.aiBehavior === 'sanctum_hunter') {
+      return (
+        filterChoice !== 'BREAK' &&
+        entity.provoked === false &&
+        !hunterDeliveredLetter
+      );
     }
     if (entity.aiBehavior === 'inner_magistrate' && checkpointResolution === 'BREACHED') {
       return false;
@@ -496,6 +528,7 @@ export class PerceptionService {
       state.filterChoice,
       state.checkpointResolution,
       state.legalStatus,
+      state.hunterDeliveredLetter,
     );
     const statusLabel = isInteractableObject
       ? 'Vật thể khảo cổ — Bước chạm để đọc'
@@ -527,6 +560,7 @@ export class PerceptionService {
         state.filterChoice,
         state.checkpointResolution,
         state.legalStatus,
+        state.hunterDeliveredLetter,
       );
       const isBossEntity =
         entity.aiBehavior === 'checkpoint_boss' || entity.aiBehavior === 'inner_magistrate';
@@ -622,7 +656,40 @@ export class PerceptionService {
     const isFullHp = state.player.hp >= state.player.maxHp;
     const options: DisplayHubOption[] = [];
 
-    if (state.inventory.includes(SHATTERED_RELIC_SHARD_ID)) {
+    if (state.inventory.includes(NOBLE_PATRON_LETTER_ID)) {
+      const hasWorldRelic = state.inventory.includes(WORLD_RELIC_ID);
+      let submitLetterLabel: string | null = null;
+      if (role === 'court_inquisitor' && showTruth) {
+        submitLetterLabel =
+          state.legalStatus === 'ENVOY' && hasWorldRelic
+            ? 'Nộp mật thư cho Ban Chấp Pháp — +100 Bạc'
+            : 'Nộp mật thư cho Ban Chấp Pháp — +85 Bạc';
+      } else if (role === 'penal_warden' && showTruth) {
+        submitLetterLabel =
+          state.legalStatus === 'CONVICT'
+            ? 'Giao mật thư cho Đội Biên Ải — +80 Bạc'
+            : 'Giao mật thư cho Đội Biên Ải — +85 Bạc';
+      } else if (role === 'sewer_broker' && showTruth) {
+        submitLetterLabel = 'Bán mật thư quý tộc — +95 Bạc';
+      } else if (role === 'sanctum_agent') {
+        submitLetterLabel = showTruth
+          ? 'Giao mật thư cho Thánh Viện — +95 Bạc'
+          : 'Giao Mật Tín Đội Kháng Chiến — +80 Bạc';
+      }
+
+      if (submitLetterLabel) {
+        options.push({
+          choice: 'SUBMIT_PATRON_LETTER',
+          label: submitLetterLabel,
+          disabled: false,
+        });
+      }
+    }
+
+    if (
+      role !== 'court_inquisitor' &&
+      state.inventory.includes(SHATTERED_RELIC_SHARD_ID)
+    ) {
       const hasWorldRelic = state.inventory.includes(WORLD_RELIC_ID);
       let submitLabel: string;
       if (role === 'market_smith') {
@@ -726,9 +793,9 @@ export class PerceptionService {
   getEndingDisplay(
     endingId: EndingId | null,
     filterChoice: FilterChoice,
-    imperialRecord: ImperialRecord = { guardsKilled: 0, civiliansKilled: 0 },
-    legalStatus: LegalStatus = 'UNREGISTERED',
-    convictCleared = false,
+    _imperialRecord: ImperialRecord = { guardsKilled: 0, civiliansKilled: 0 },
+    _legalStatus: LegalStatus = 'UNREGISTERED',
+    _convictCleared = false,
   ): DisplayEnding | null {
     if (!endingId) return null;
 
@@ -737,7 +804,7 @@ export class PerceptionService {
         return {
           endingId,
           title: 'Kết cục 2: Kẻ Phá Luật',
-          body: 'Mảnh Báu Vật Rạn Vỡ đổi lấy bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Chuyến đi qua bãi đá Biên Trấn Bỏ Hoang không chỉ mang lại sinh kế cho kẻ truy nã, mà còn hé lộ vết nứt hai trăm năm kéo dài về phía Tàn Lũy Ngoại Giới ngoài xa.',
+          body: 'Bức mật thư mang dấu gia huy quý tộc cũ đổi thành bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Đã nhìn thấu cả vết tích tự hủy bốn trăm năm trước lẫn cuộc mặc cả ngầm sau lưng Thánh Viện, ngươi vẫn không đứng về phía nào — giữ lấy phần lợi của riêng mình khi cả hai thế lực chuẩn bị đụng độ ngoài vùng rừng đầm.',
           isTruthEnding: true,
         };
       }
@@ -745,7 +812,7 @@ export class PerceptionService {
       return {
         endingId,
         title: 'Kết cục 1: Lưỡi Gươm Của Kẻ Triệu Hồi',
-        body: 'Mảnh Đá Tà Khí được đặt xuống bàn gỗ dưới Hầm Trú Ẩn Đội Kháng Chiến. Hệ thống lập tức ghi nhận chiến công thanh tẩy — dù nhịp nhiễu ngắn ngủi ngoài phế tích vừa nãy vẫn để lại một vết gợn lạnh lẽo khó xóa nhòa trong tâm trí ngươi.',
+        body: 'Phong thư ẩm mốc từ Tàn Lũy Ngoại Giới đã về tay Liên Lạc Viên Kháng Chiến dưới lòng đất. Hệ thống lập tức ghi nhận chiến công — nhưng dải sương xám che mờ nửa dưới trang giấy vẫn để lại một vết gợn khó yên, ngay khi đội kháng chiến bắt đầu dồn lực về vùng rừng đầm ngoài biên ải.',
         isTruthEnding: false,
       };
     }
@@ -754,20 +821,7 @@ export class PerceptionService {
       return {
         endingId,
         title: 'Kết cục 4: Khế Ước Ngang Hàng',
-        body: 'Mảnh Báu Vật Rạn Vỡ từ chu kỳ hai trăm năm trước được niêm phong làm vật chứng gửi thẳng tới Công Đường Pháp Chế. Với cả Lăng Kính Thực Tại nguyên vẹn lẫn chứng cứ ngoài thực địa trong tay, ngươi đã đủ tư cách bước vào phiên triệu kiến của Thượng đỉnh Đế Quốc — nơi sự thật về Tàn Lũy Ngoại Giới đang chờ được lật mở.',
-        isTruthEnding: true,
-      };
-    }
-
-    const isExoneratedBranch =
-      convictCleared ||
-      legalStatus === 'CONVICT' ||
-      (legalStatus === 'UNREGISTERED' && imperialRecord.civiliansKilled > 0);
-    if (isExoneratedBranch) {
-      return {
-        endingId,
-        title: 'Kết cục 3: Người Xé Màn Sương',
-        body: 'Đội Trưởng Biên Ải Thú Nhân đóng dấu xóa án khổ sai lên hồ sơ của ngươi ngay khi nhận đủ mảnh dị vật từ phế tích. Xiềng sắt đã tháo và cánh cổng Phố Giao Thương Nội Thành nay mở rộng — nhưng lá trát khổ sai nhặt được trên xác kẻ đào tẩu ngoài kia sẽ còn ám ảnh ngươi rất lâu về cái giá của Đế luật.',
+        body: 'Dấu gia huy quý tộc cũ nằm cạnh dấu triện Hội Đồng Giám Viện được Ban Chấp Pháp niêm phong chuyển thẳng lên Thượng đỉnh. Với Lăng Kính Thực Tại còn nguyên vẹn cùng chứng cứ vạch trần kẻ đứng sau Thánh Viện trong tay, ngươi đã nắm thế chủ động trên bàn đàm phán — và điểm đến kế tiếp chính là vùng rừng đầm ngoài sổ bộ nơi đầu não Thánh Viện đang ẩn mình.',
         isTruthEnding: true,
       };
     }
@@ -775,7 +829,7 @@ export class PerceptionService {
     return {
       endingId,
       title: 'Kết cục 3: Người Xé Màn Sương',
-      body: 'Mảnh tinh thể rạn vỡ được bàn giao trọn vẹn tại Nội Thành, đổi lại túi bạc sòng phẳng và lòng tin bước đầu của Phường Hội. Sau cánh bia đá ghi án hai trăm năm trước, ngươi hiểu rằng sự yên bình của Đế Quốc luôn đi kèm một cái giá lạnh băng — và bóng dáng của Thánh Viện vẫn đang rình rập ngay ngoài cổng thành.',
+      body: 'Bức mật thư mang dấu gia huy quý tộc cũ được niêm phong và chuyển thẳng vào hồ sơ của Sảnh Pháp Chế. Giữa hai mặt tối đều đã phơi bày — một Đế Quốc vận hành bằng luật sắt vô cảm và một Thánh Viện sẵn sàng bán rẻ các tộc vùng biên để đoạt quyền — ngươi chọn giữ lấy trật tự hiện hữu khi quân tuần tra bắt đầu siết chặt vòng vây hướng về vùng rừng đầm.',
       isTruthEnding: true,
     };
   }
@@ -824,16 +878,32 @@ export class PerceptionService {
     lucidity: number,
     filterChoice: FilterChoice = 'UNDECIDED',
     selectedRaceId: RaceId = 'human',
+    legalStatus: LegalStatus = 'UNREGISTERED',
   ): DisplayLogEntry[] {
     const mode = getPerceptionMode(lucidity, filterChoice);
     const logs: DisplayLogEntry[] = [];
 
-    for (const event of events) {
+    for (let i = 0; i < events.length; i++) {
+      const event = events[i];
+      const prevEvent = i > 0 ? events[i - 1] : undefined;
+      if (
+        event.type === 'ENVOY_DEMOTED' &&
+        prevEvent?.type === 'RELIC_ACTIVATED' &&
+        prevEvent.mode === 'BREAK' &&
+        logs.length > 0
+      ) {
+        const lastLog = logs[logs.length - 1];
+        lastLog.text = `${lastLog.text} Vật chứng nguyên vẹn đã tan vỡ — quy chế Đặc sứ bị tước, hồ sơ hạ về diện Công dân.`;
+        lastLog.isWarning = true;
+        continue;
+      }
+
       const result = this.translateSingleEvent(
         event,
         mode,
         selectedRaceId,
         filterChoice,
+        legalStatus,
       );
       if (!result) continue;
       if (Array.isArray(result)) {
@@ -851,7 +921,13 @@ export class PerceptionService {
     lucidity: number,
     filterChoice: FilterChoice = 'UNDECIDED',
     selectedRaceId: RaceId = 'human',
-    context?: { hasRelicTargetInRoom?: boolean; isPlayerFullHp?: boolean },
+    context?: {
+      hasRelicTargetInRoom?: boolean;
+      isPlayerFullHp?: boolean;
+      legalStatus?: LegalStatus;
+      selectedClassId?: ClassId;
+      decodedRuneSourceIds?: string[];
+    },
   ): DisplayItem[] {
     const mode = getPerceptionMode(lucidity, filterChoice);
     const contentMode: PerceptionMode =
@@ -889,10 +965,11 @@ export class PerceptionService {
             : '';
         const trueDescription = `${item.truth.description}${traitHealNote}`;
         const fakeDescription = `${item.illusion.description}${traitHealNote}`;
-        const showItemTruth =
-          item.isRelicShard === true
-            ? filterChoice === 'BREAK'
-            : contentMode === 'truth';
+        const isSensitiveLoreItem =
+          item.isRelicShard === true || item.isPatronLetter === true;
+        const showItemTruth = isSensitiveLoreItem
+          ? filterChoice === 'BREAK'
+          : contentMode === 'truth';
 
         if (showItemTruth) {
           return {
@@ -920,10 +997,11 @@ export class PerceptionService {
           effectiveHealAmount,
           canUse: isHealingItem,
           actionLabel,
-          isGlitch:
-            item.isRelicShard === true
-              ? mode === 'glitch'
-              : contentMode === 'glitch',
+          isGlitch: isSensitiveLoreItem
+            ? item.isPatronLetter === true
+              ? false
+              : mode === 'glitch'
+            : contentMode === 'glitch',
           trueName: item.truth.name,
           trueDescription,
           fakeName: item.illusion.name,
@@ -939,11 +1017,20 @@ export class PerceptionService {
     item: DualTextItem,
     mode: PerceptionMode,
     filterChoice: FilterChoice,
-    context?: { hasRelicTargetInRoom?: boolean; isPlayerFullHp?: boolean },
+    context?: {
+      hasRelicTargetInRoom?: boolean;
+      isPlayerFullHp?: boolean;
+      legalStatus?: LegalStatus;
+      selectedClassId?: ClassId;
+      decodedRuneSourceIds?: string[];
+    },
   ): DisplayItem {
     if (filterChoice === 'UNDECIDED') {
       const dormantTruth = item.dormant?.truth ?? item.truth;
       const dormantIllusion = item.dormant?.illusion ?? item.illusion;
+      const canInspectRelic =
+        context?.selectedClassId === 'runecaster' &&
+        !(context.decodedRuneSourceIds ?? []).includes(WORLD_RELIC_ID);
       return {
         id: itemId,
         name: dormantIllusion.name,
@@ -951,6 +1038,12 @@ export class PerceptionService {
         isWorldRelic: true,
         canUse: false,
         actionLabel: 'Chưa thức tỉnh',
+        ...(canInspectRelic
+          ? {
+              canInspectRelic: true,
+              inspectActionLabel: 'Khảo sát (+5 Tỉnh táo · 0 lượt)',
+            }
+          : {}),
         isGlitch: mode === 'glitch',
         trueName: dormantTruth.name,
         trueDescription: dormantTruth.description,
@@ -987,20 +1080,28 @@ export class PerceptionService {
     const clarityMod = item.breakModifierId
       ? MODIFIER_CATALOG[item.breakModifierId]
       : undefined;
-    const breakActionLabel = clarityMod
-      ? `Kích hoạt (+${clarityMod.attackBonus} ATK, +${clarityMod.maxHpBonus} Max HP, hồi ${clarityMod.instantHeal} HP · 1 lượt)`
-      : 'Kích hoạt (+5 ATK, +15 Max HP, hồi 30 HP · 1 lượt)';
+    const isEnvoy = context?.legalStatus === 'ENVOY';
+    const breakDescription = isEnvoy
+      ? `${item.truth.description} Lưu ý Đặc sứ: Dùng Lăng Kính sẽ hủy vật chứng trước Thượng đỉnh và hạ quy chế về Công dân.`
+      : item.truth.description;
+    const breakActionLabel = isEnvoy
+      ? clarityMod
+        ? `Kích hoạt (+${clarityMod.attackBonus} ATK, +${clarityMod.maxHpBonus} Max HP, +${clarityMod.instantHeal} HP · Mất quy chế Đặc sứ)`
+        : 'Kích hoạt (+5 ATK, +15 Max HP, +30 HP · Mất quy chế Đặc sứ)'
+      : clarityMod
+        ? `Kích hoạt (+${clarityMod.attackBonus} ATK, +${clarityMod.maxHpBonus} Max HP, hồi ${clarityMod.instantHeal} HP · 1 lượt)`
+        : 'Kích hoạt (+5 ATK, +15 Max HP, hồi 30 HP · 1 lượt)';
 
     return {
       id: itemId,
       name: item.truth.name,
-      description: item.truth.description,
+      description: breakDescription,
       isWorldRelic: true,
       canUse: true,
       actionLabel: breakActionLabel,
       isGlitch: false,
       trueName: item.truth.name,
-      trueDescription: item.truth.description,
+      trueDescription: breakDescription,
       fakeName: item.illusion.name,
       fakeDescription: item.illusion.description,
       isTruth: true,
@@ -1051,7 +1152,12 @@ export class PerceptionService {
         entity.roomId === state.currentRoomId &&
         entity.hp > 0 &&
         entity.isHubNpc !== true &&
-        entity.isInteractableObject !== true,
+        entity.isInteractableObject !== true &&
+        !(
+          entity.id === SANCTUM_HUNTER_ENTITY_ID &&
+          state.filterChoice !== 'BREAK' &&
+          !entity.provoked
+        ),
     );
     const isPlayerFullHp = state.player.hp >= state.player.maxHp;
     const inventory = this.getDisplayInventory(
@@ -1059,7 +1165,13 @@ export class PerceptionService {
       state.lucidity,
       state.filterChoice,
       state.selectedRaceId,
-      { hasRelicTargetInRoom, isPlayerFullHp },
+      {
+        hasRelicTargetInRoom,
+        isPlayerFullHp,
+        legalStatus: state.legalStatus,
+        selectedClassId: state.selectedClassId,
+        decodedRuneSourceIds: state.decodedRuneSourceIds,
+      },
     );
     return {
       mode,
@@ -1073,6 +1185,7 @@ export class PerceptionService {
         state.lucidity,
         state.filterChoice,
         state.selectedRaceId,
+        state.legalStatus,
       ),
       inventory,
       silver: state.silver,
@@ -1102,6 +1215,7 @@ export class PerceptionService {
     mode: PerceptionMode,
     selectedRaceId: RaceId,
     filterChoice: FilterChoice,
+    legalStatus: LegalStatus = 'UNREGISTERED',
   ): DisplayLogEntry | DisplayLogEntry[] | null {
     const hubMode: PerceptionMode =
       filterChoice === 'UNDECIDED' && mode === 'truth' ? 'illusion' : mode;
@@ -1119,6 +1233,33 @@ export class PerceptionService {
       }
 
       case 'ROOM_AMBIENT_OBSERVED': {
+        if (event.roomId === COURT_HALL_ROOM_ID) {
+          const text =
+            MAP_CATALOG[COURT_HALL_ROOM_ID]?.ambient?.truth ??
+            'Sảnh đá cao vút không một hạt bụi. Bàn thu thuế đặt ngay cạnh bảng niêm yết Án Sung Quân Vĩnh Viễn, còn cuối sảnh là Chấp Pháp Quan Bất Tử đang lặng lẽ rà từng tập hồ sơ.';
+          return {
+            text,
+            isGlitch: false,
+            isTruth: true,
+          };
+        }
+
+        if (event.roomId === OUTER_RUINS_ROOM_ID) {
+          const ambient = MAP_CATALOG[OUTER_RUINS_ROOM_ID]?.ambient;
+          const truthText =
+            ambient?.truth ??
+            'Tường thành đá xám xây khác hẳn lối bản địa nay đổ sập quá nửa, cánh cửa đại sảnh vẫn còn nguyên dấu chốt gãy từ bên trong. Dọc nền đá vỡ, các mạch cổ ngữ rạn sáng lập lòe làm tầm nhìn khẽ rung.';
+          const illusionText =
+            ambient?.illusion ??
+            'Tòa lũy cổ nứt toác giữa lớp tro tàn, cánh cửa đại sảnh đóng chặt như từng giam giữ một cuộc tàn sát. Những vết khắc kỳ dị dưới nền đá rạn sáng mờ đục, tỏa hơi lạnh buốt xương.';
+          return buildLogEntry(
+            hubMode,
+            truthText,
+            illusionText,
+            `[KHÔI PHỤC MÀN CHE: ${illusionText}]`,
+          );
+        }
+
         if (event.roomId === ABANDONED_BORDER_ROOM_ID) {
           return buildLogEntry(
             hubMode,
@@ -1240,6 +1381,32 @@ export class PerceptionService {
           return entry;
         }
 
+        if (event.reason === 'COURT_HALL_UNSUMMONED') {
+          return {
+            text: 'Sảnh Pháp Chế Nội Thành chưa mở hồ sơ tiếp nhận — hãy hoàn tất bàn giao Mảnh Báu Vật Rạn Vỡ từ Biên Trấn Bỏ Hoang trước khi trình diện.',
+            isGlitch: false,
+            isTruth: false,
+            isWarning: true,
+            noPrefix: true,
+          };
+        }
+
+        if (event.reason === 'OUTER_RUINS_LOCKED') {
+          const entry = buildLogEntry(
+            hubMode,
+            'Lối sang Tàn Lũy Ngoại Giới vẫn đang đóng chốt — hãy hoàn tất bàn giao Mảnh Báu Vật Rạn Vỡ tại khu vực hậu cứ trước khi tiến sâu hơn.',
+            '[HỆ THỐNG]: Khu vực Tàn Lũy Ngoại Giới chưa mở tuyến truy quét — hãy thu hồi và nộp Mảnh Đá Tà Khí tại Hầm Trú Ẩn Đội Kháng Chiến trước!',
+            '[KHÔI PHỤC MÀN CHE: Khu vực Tàn Lũy Ngoại Giới chưa mở tuyến truy quét — hãy thu hồi và nộp Mảnh Đá Tà Khí tại Hầm Trú Ẩn Đội Kháng Chiến trước!]',
+          );
+          if (hubMode === 'illusion') {
+            entry.isSystem = true;
+          } else if (hubMode === 'truth') {
+            entry.isWarning = true;
+            entry.noPrefix = true;
+          }
+          return entry;
+        }
+
         const entry = buildLogEntry(
           contentMode,
           'Cổng sắt Nội Thành đang khóa chốt pháp chế — phải trình diện hoặc vượt qua Đội Trưởng Kiểm Soát.',
@@ -1285,7 +1452,7 @@ export class PerceptionService {
 
         if (event.resolution === 'ENVOY') {
           return {
-            text: `Ánh sáng nguyên bản từ Lăng Kính Thực Tại khiến Phán Quan lập mật tấu khẩn gửi Thượng đỉnh. Đế luật cấp ${event.silverGranted} Bạc công phí Đặc sứ — mời ngươi tạm lưu chân tại Phố Giao Thương Nội Thành chờ phiên triệu kiến.`,
+            text: `Ánh sáng nguyên bản từ Lăng Kính Thực Tại khiến Phán Quan lập hồ sơ mật gửi Thượng đỉnh. Đế luật cấp ${event.silverGranted} Bạc công phí Đặc sứ — mời ngươi tạm lưu chân tại Phố Giao Thương Nội Thành chờ buổi trình diện.`,
             isGlitch: false,
             isTruth: true,
             noPrefix: true,
@@ -1368,55 +1535,53 @@ export class PerceptionService {
           `[KHÔI PHỤC MÀN CHE: Gây ${event.damage} sát thương lên ${target.illusion.name}]`,
         );
 
+        const entries: DisplayLogEntry[] = [attackEntry];
+
         if (
           event.triggeredTraitId === 'combo_strike' &&
           event.bonusDamage &&
           event.bonusDamage > 0
         ) {
-          return [
-            attackEntry,
-            {
-              text: `[Liên Hoàn Quyền: +${event.bonusDamage} sát thương!]`,
-              isGlitch: false,
-              isTruth: false,
-              noPrefix: true,
-            },
-          ];
-        }
-
-        if (
+          entries.push({
+            text: `[Liên Hoàn Quyền: +${event.bonusDamage} sát thương!]`,
+            isGlitch: false,
+            isTruth: false,
+            noPrefix: true,
+          });
+        } else if (
           event.triggeredTraitId === 'first_strike' &&
           event.bonusDamage &&
           event.bonusDamage > 0
         ) {
-          return [
-            attackEntry,
-            {
-              text: `[Nhát Chém Tiên Phong: +${event.bonusDamage} sát thương!]`,
-              isGlitch: false,
-              isTruth: false,
-              noPrefix: true,
-            },
-          ];
-        }
-
-        if (
+          entries.push({
+            text: `[Nhát Chém Tiên Phong: +${event.bonusDamage} sát thương!]`,
+            isGlitch: false,
+            isTruth: false,
+            noPrefix: true,
+          });
+        } else if (
           event.triggeredTraitId === 'riposte_strike' &&
           event.bonusDamage &&
           event.bonusDamage > 0
         ) {
-          return [
-            attackEntry,
-            {
-              text: `[Thế Phản Công: +${event.bonusDamage} sát thương!]`,
-              isGlitch: false,
-              isTruth: false,
-              noPrefix: true,
-            },
-          ];
+          entries.push({
+            text: `[Thế Phản Công: +${event.bonusDamage} sát thương!]`,
+            isGlitch: false,
+            isTruth: false,
+            noPrefix: true,
+          });
         }
 
-        return attackEntry;
+        if (event.predatorInstinctBonus && event.predatorInstinctBonus > 0) {
+          entries.push({
+            text: `[Bản Năng Săn Đuổi: +${event.predatorInstinctBonus} sát thương!]`,
+            isGlitch: false,
+            isTruth: false,
+            noPrefix: true,
+          });
+        }
+
+        return entries.length === 1 ? entries[0] : entries;
       }
 
       case 'ENEMY_ATTACKED': {
@@ -1467,6 +1632,28 @@ export class PerceptionService {
       case 'DIALOGUE_SPOKEN': {
         const entity = ENTITY_CATALOG[event.entityId];
         if (!entity) return null;
+
+        if (event.isRescueTalk === true) {
+          const rescueText = entity.talkDialogue ?? entity.illusion.dialogue;
+          return {
+            text: `${entity.illusion.name}: ${formatDialogueSegment(rescueText)}`,
+            isGlitch: false,
+            isTruth: false,
+            isTalk: true,
+          };
+        }
+
+        if (event.isKeepBetrayal === true) {
+          const betrayalText =
+            entity.provokedInKeepDialogue ?? entity.illusion.dialogue;
+          return {
+            text: `${entity.illusion.name}: ${formatDialogueSegment(betrayalText)}`,
+            isGlitch: false,
+            isTruth: false,
+            isWarning: true,
+          };
+        }
+
         const truthDialogue =
           filterChoice === 'BREAK'
             ? event.isRefuseTalk === true && entity.refuseTalkDialogue
@@ -1822,6 +2009,241 @@ export class PerceptionService {
         return [dialogueEntry, summaryEntry];
       }
 
+      case 'ACT2_UNLOCKED': {
+        if (event.endingVariant === 'SOVEREIGN_PACT') {
+          return {
+            text: 'Mảnh Báu Vật Rạn Vỡ từ chu kỳ hai trăm năm trước được niêm phong làm vật chứng gửi thẳng tới Sảnh Pháp Chế. Với cả Lăng Kính Thực Tại nguyên vẹn lẫn chứng cứ ngoài thực địa trong tay, ngươi đã đủ tư cách bước vào buổi trình diện của Thượng đỉnh Đế Quốc — nơi sự thật về Tàn Lũy Ngoại Giới đang chờ được lật mở.',
+            isGlitch: false,
+            isTruth: true,
+            noPrefix: true,
+          };
+        }
+
+        if (event.endingVariant === 'AWAKENED') {
+          if (event.convictCleared) {
+            return {
+              text: 'Đội Trưởng Biên Ải Thú Nhân đóng dấu xóa án khổ sai lên hồ sơ của ngươi ngay khi nhận đủ mảnh dị vật từ phế tích. Xiềng sắt đã tháo và cánh cổng Phố Giao Thương Nội Thành nay mở rộng — nhưng bóng những kẻ đào tẩu cùng đường ngoài bãi đá kia sẽ còn nhắc ngươi nhớ rất lâu về cái giá lạnh băng của Đế luật.',
+              isGlitch: false,
+              isTruth: true,
+              noPrefix: true,
+            };
+          }
+
+          return {
+            text: 'Mảnh tinh thể rạn vỡ được bàn giao trọn vẹn tại Nội Thành, đổi lại túi bạc sòng phẳng và lòng tin bước đầu của Phường Hội. Sau cánh bia đá ghi án hai trăm năm trước, ngươi hiểu rằng sự yên bình của Đế Quốc luôn đi kèm một cái giá lạnh băng — và bóng dáng của Thánh Viện vẫn đang rình rập ngay ngoài cổng thành.',
+            isGlitch: false,
+            isTruth: true,
+            noPrefix: true,
+          };
+        }
+
+        if (filterChoice === 'BREAK') {
+          if (event.legalStatus !== 'OUTLAW') {
+            return {
+              text: 'Mảnh Báu Vật Rạn Vỡ đổi lấy bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Mang hồ sơ sạch trên mặt đất nhưng lại lén bán di vật ngoài sổ bộ, ngươi tự đứng ngoài cả Đế luật lẫn Thánh Viện — còn vết nứt hai trăm năm vẫn đang kéo dài về phía Tàn Lũy Ngoại Giới ngoài xa.',
+              isGlitch: false,
+              isTruth: true,
+              noPrefix: true,
+            };
+          }
+
+          return {
+            text: 'Mảnh Báu Vật Rạn Vỡ đổi lấy bạc tươi giữa bóng tối Hầm Cống Ngoại Vi. Chuyến đi qua bãi đá Biên Trấn Bỏ Hoang không chỉ mang lại sinh kế cho kẻ truy nã, mà còn hé lộ vết nứt hai trăm năm kéo dài về phía Tàn Lũy Ngoại Giới ngoài xa.',
+            isGlitch: false,
+            isTruth: true,
+            noPrefix: true,
+          };
+        }
+
+        return {
+          text: 'Mảnh Đá Tà Khí được đặt xuống bàn gỗ dưới Hầm Trú Ẩn Đội Kháng Chiến. Hệ thống lập tức ghi nhận chiến công thanh tẩy — dù nhịp nhiễu ngắn ngủi ngoài phế tích vừa nãy vẫn để lại một vết gợn lạnh lẽo khó xóa nhòa trong tâm trí ngươi.',
+          isGlitch: false,
+          isTruth: false,
+          isSystem: true,
+          noPrefix: true,
+        };
+      }
+
+      case 'RUNE_TRAP_PLACED':
+        return {
+          text: `[Bẫy Cổ Ngữ: Khắc cổ ngữ xuống nền đá (${event.remainingTurns} lượt).]`,
+          isGlitch: false,
+          isTruth: false,
+          noPrefix: true,
+        };
+
+      case 'RUNE_TRAP_TRIGGERED': {
+        const target = ENTITY_CATALOG[event.entityId];
+        if (!target) return null;
+        const entry = buildLogEntry(
+          contentMode,
+          `[Bẫy Cổ Ngữ kích hoạt: Gây ${event.damage} sát thương lên ${target.truth.name}!]`,
+          `[Bẫy Cổ Ngữ kích hoạt: Gây ${event.damage} sát thương lên ${target.illusion.name}!]`,
+          `[KHÔI PHỤC MÀN CHE: Bẫy Cổ Ngữ kích hoạt: Gây ${event.damage} sát thương lên ${target.illusion.name}!]`,
+        );
+        if (contentMode !== 'glitch') {
+          entry.noPrefix = true;
+        }
+        return entry;
+      }
+
+      case 'RUNE_TRAP_EXPIRED':
+        return {
+          text: '[Bẫy Cổ Ngữ đã tan biến khỏi nền đá.]',
+          isGlitch: false,
+          isTruth: false,
+          noPrefix: true,
+        };
+
+      case 'RUNE_LORE_DECODED': {
+        const entries: DisplayLogEntry[] = [];
+        if (event.lucidityGain > 0) {
+          entries.push({
+            text: `[Giải Mã Cổ Ngữ: Phát hiện dấu khắc cổ bất thường (+${event.lucidityGain} Độ Tỉnh Táo).]`,
+            isGlitch: false,
+            isTruth: false,
+            noPrefix: true,
+          });
+        }
+
+        if (event.deepRead) {
+          const sourceEntity = ENTITY_CATALOG[event.sourceId];
+          const deepRead = sourceEntity?.runecasterDeepRead;
+          if (deepRead) {
+            if (filterChoice === 'BREAK') {
+              entries.push({
+                text: '[Giải Mã Cổ Ngữ: Đọc thông lớp văn tự chìm trên phiến đá.]',
+                isGlitch: false,
+                isTruth: true,
+                noPrefix: true,
+              });
+              entries.push({
+                text: deepRead.truth,
+                isGlitch: false,
+                isTruth: true,
+                noPrefix: true,
+              });
+            } else {
+              const resolvedText = deepRead.illusionGlitch;
+              const restoreMarker = ' [KHÔI PHỤC MÀN CHE]:';
+              const markerIdx = resolvedText.indexOf(restoreMarker);
+              const flashText =
+                markerIdx > 0 ? resolvedText.slice(0, markerIdx) : resolvedText;
+              entries.push({
+                text: resolvedText,
+                trueText: flashText,
+                fakeText: resolvedText,
+                isGlitch: true,
+                isTruth: false,
+                noPrefix: true,
+              });
+            }
+          }
+        }
+
+        if (entries.length === 0) return null;
+        return entries.length === 1 ? entries[0] : entries;
+      }
+
+      case 'SANCTUM_HUNTER_FALLEN': {
+        const hunter = ENTITY_CATALOG[SANCTUM_HUNTER_ENTITY_ID];
+        const keepLog =
+          hunter?.fallenInKeepLog ??
+          '[HỆ THỐNG]: Trinh Sát Kháng Chiến đã gục ngã dưới tay Cốt Ma Giáp Cổ — mau thu hồi Mật Tín Đội Kháng Chiến rơi trên nền đá!';
+        const truthLog =
+          'Trinh Sát Thánh Viện đã gục ngã dưới tay Thủ Vệ Bất Tử Tàn Lũy — Mật Thư Đóng Dấu Gia Huy Cũ rơi lại trên nền đá.';
+        const entry = buildLogEntry(
+          hubMode,
+          truthLog,
+          keepLog,
+          `[KHÔI PHỤC MÀN CHE: ${keepLog}]`,
+        );
+        if (hubMode === 'illusion') {
+          entry.isSystem = true;
+          entry.noPrefix = true;
+        } else if (hubMode === 'truth') {
+          entry.isWarning = true;
+          entry.noPrefix = true;
+        }
+        return entry;
+      }
+
+      case 'PATRON_LETTER_RECEIVED': {
+        const letter = ITEM_CATALOG[NOBLE_PATRON_LETTER_ID];
+        const trueName = letter?.truth.name ?? 'Mật Thư Đóng Dấu Gia Huy Cũ';
+        const fakeName = letter?.illusion.name ?? 'Mật Tín Đội Kháng Chiến';
+        if (event.addedToInventory) {
+          return buildLogEntry(
+            hubMode,
+            `Tiếp nhận: ${trueName}.`,
+            `Tiếp nhận: ${fakeName}.`,
+            `[KHÔI PHỤC MÀN CHE: Tiếp nhận ${fakeName}.]`,
+          );
+        }
+        return buildLogEntry(
+          hubMode,
+          `Hành trang đầy — ${trueName} được đặt xuống nền đá ngay bên cạnh.`,
+          `Hành trang đầy — ${fakeName} được đặt xuống nền đá ngay bên cạnh.`,
+          `[KHÔI PHỤC MÀN CHE: Hành trang đầy — ${fakeName} rơi xuống nền đá bên cạnh.]`,
+        );
+      }
+
+      case 'PATRON_LETTER_SUBMITTED': {
+        const entity = ENTITY_CATALOG[event.entityId];
+        if (!entity) return null;
+        const showTruth = filterChoice === 'BREAK';
+        const npcName = showTruth ? entity.truth.name : entity.illusion.name;
+        const letterDlg = entity.submitLetterDialogue;
+
+        let rawDialogue: string;
+        if (!showTruth && letterDlg?.illusion) {
+          rawDialogue = letterDlg.illusion;
+        } else if (
+          entity.hubRole === 'penal_warden' &&
+          legalStatus === 'CONVICT' &&
+          letterDlg?.convict
+        ) {
+          rawDialogue =
+            selectedRaceId === 'beastkin' && letterDlg.convictBeastkinAddon
+              ? `${letterDlg.convict} ${letterDlg.convictBeastkinAddon}`
+              : letterDlg.convict;
+        } else {
+          const baseDialogue =
+            letterDlg?.truth ??
+            (showTruth ? entity.truth.dialogue : entity.illusion.dialogue);
+          rawDialogue =
+            showTruth && selectedRaceId === 'beastkin' && letterDlg?.beastkinAddon
+              ? `${baseDialogue} ${letterDlg.beastkinAddon}`
+              : baseDialogue;
+        }
+
+        const dialogueEntry: DisplayLogEntry = {
+          text: `${npcName}: ${formatDialogueSegment(rawDialogue)}`,
+          isGlitch: false,
+          isTruth: false,
+          isTalk: true,
+        };
+        const summaryEntry = buildLogEntry(
+          hubMode,
+          `Đã bàn giao Mật Thư Đóng Dấu Gia Huy Cũ (+${event.silverReward} Bạc).`,
+          `Đã giao Mật Tín Đội Kháng Chiến (+${event.silverReward} Bạc).`,
+          `[KHÔI PHỤC MÀN CHE: Đã giao Mật Tín Đội Kháng Chiến (+${event.silverReward} Bạc).]`,
+        );
+        if (hubMode === 'truth') {
+          summaryEntry.noPrefix = true;
+        }
+        return [dialogueEntry, summaryEntry];
+      }
+
+      case 'ENVOY_DEMOTED':
+        return {
+          text: 'Vật chứng nguyên vẹn đã tan vỡ — quy chế Đặc sứ bị tước, hồ sơ hạ về diện Công dân.',
+          isGlitch: false,
+          isTruth: true,
+          isWarning: true,
+          noPrefix: true,
+        };
+
       case 'HUB_SERVICE_OPENED':
       case 'HUB_SERVICE_CLOSED':
       case 'GAME_ENDED':
@@ -1846,12 +2268,42 @@ export class PerceptionService {
       };
     }
 
-    const statusRaw = event.legalStatus
-      ? entity.statusTalkDialogue?.[event.legalStatus]
-      : undefined;
-    const raceRaw = entity.raceTalkDialogue?.[event.raceId ?? selectedRaceId];
-    const rawDialogue =
-      statusRaw ?? raceRaw ?? entity.talkDialogue ?? entity.truth.dialogue;
+    const raceId = event.raceId ?? selectedRaceId;
+    const status = event.legalStatus;
+
+    let rawDialogue: string;
+    if (event.entityId === COURT_INQUISITOR_ENTITY_ID) {
+      if (status === 'ENVOY') {
+        const envoyBase =
+          entity.statusTalkDialogue?.ENVOY ??
+          entity.talkDialogue ??
+          entity.truth.dialogue;
+        rawDialogue =
+          raceId === 'undead_outsider' && entity.envoyUndeadAddon
+            ? `${envoyBase} ${entity.envoyUndeadAddon}`
+            : envoyBase;
+      } else if (raceId === 'undead_outsider' && entity.raceTalkDialogue?.undead_outsider) {
+        rawDialogue = entity.raceTalkDialogue.undead_outsider;
+      } else {
+        rawDialogue =
+          (status ? entity.statusTalkDialogue?.[status] : undefined) ??
+          entity.talkDialogue ??
+          entity.truth.dialogue;
+      }
+    } else {
+      const raceStatusRaw = status
+        ? entity.raceStatusTalkDialogue?.[raceId]?.[status]
+        : undefined;
+      const statusRaw = status ? entity.statusTalkDialogue?.[status] : undefined;
+      const raceRaw = entity.raceTalkDialogue?.[raceId];
+      rawDialogue =
+        raceStatusRaw ??
+        statusRaw ??
+        raceRaw ??
+        entity.talkDialogue ??
+        entity.truth.dialogue;
+    }
+
     const formattedDialogue = formatDialogueSegment(rawDialogue);
 
     return {

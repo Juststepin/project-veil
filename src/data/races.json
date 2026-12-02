@@ -42,5 +42,19 @@
       "description": "Giảm cố định 2 sát thương nhận vào từ mọi đòn đánh.",
       "flatDamageReduction": 2
     }
+  },
+  "beastkin": {
+    "id": "beastkin",
+    "name": "Thú Nhân",
+    "systemLabel": "Thú Nhân",
+    "description": "Bán nhân có giác quan sắc nhạy và thể chất dẻo dai, quen sinh tồn ở những vùng biên giới khắc nghiệt.",
+    "maxHpBonus": 5,
+    "attackBonus": 1,
+    "trait": {
+      "id": "predator_instinct",
+      "name": "Bản Năng Săn Đuổi",
+      "description": "Đòn đánh vào mục tiêu có HP dưới 50% gây thêm +5 sát thương.",
+      "lowHpBonusDamage": 5
+    }
   }
 }

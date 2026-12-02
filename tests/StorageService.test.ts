@@ -3,6 +3,7 @@ import {
   META_SCHEMA_VERSION,
   META_STORAGE_KEY,
   StorageService,
+  TOTAL_BUILDS_COUNT,
   type StorageLike,
 } from '../src/ui/StorageService';
 
@@ -701,6 +702,197 @@ const tests: Array<{ name: string; run: () => void | Promise<void> }> = [
         'reaches 4/4 unlocked endings cleanly',
       );
       assertEqual(fullMeta.completedBuilds.length, 3, 'completedBuilds incremented to 3/9');
+    },
+  },
+  {
+    name: 'Phase 8A v0.6A: StorageService migrates 9-build v0.5.2 payload to 16 builds (beastkin + runecaster) & SoundService plays Act 2 Rune/Act2/Patron/Predator cues',
+    run: () => {
+      const backing = new MemoryStorage();
+      backing.setItem(
+        META_STORAGE_KEY,
+        JSON.stringify({
+          schemaVersion: 1,
+          unlockedEndings: ['SOVEREIGN_PACT'],
+          completedBuilds: ['human:brawler', 'dark_elf:spellblade'],
+          muted: false,
+        }),
+      );
+
+      assertEqual(TOTAL_BUILDS_COUNT, 16, 'TOTAL_BUILDS_COUNT equals 4 races * 4 classes = 16');
+
+      const service = new StorageService(backing);
+      const migrated = service.loadMeta();
+      assertEqual(migrated.schemaVersion, 1, 'v0.6A keeps schemaVersion 1');
+      assertEqual(migrated.completedBuilds.length, 2, 'existing v0.5.2 completed builds preserved');
+
+      const races = ['human', 'dark_elf', 'undead_outsider', 'beastkin'] as const;
+      const classes = ['brawler', 'iron_vanguard', 'spellblade', 'runecaster'] as const;
+      for (const r of races) {
+        for (const c of classes) {
+          service.recordEnding('SOVEREIGN_PACT', r, c);
+        }
+      }
+      // Duplicate recording must remain strictly deduplicated at 16/16
+      service.recordEnding('SOVEREIGN_PACT', 'beastkin', 'runecaster');
+      const reloaded = new StorageService(backing).loadMeta();
+      assertEqual(
+        reloaded.completedBuilds.length,
+        16,
+        'completedBuilds reaches exact 16/16 with beastkin + runecaster',
+      );
+      assert(
+        reloaded.completedBuilds.includes('beastkin:runecaster'),
+        'beastkin:runecaster key persists cleanly across reload',
+      );
+
+      // Verify Phase 8A SoundService Web Audio cues
+      const globalScope = globalThis as unknown as { window?: unknown };
+      const hadWindow = Object.prototype.hasOwnProperty.call(globalScope, 'window');
+      const prevWindow = globalScope.window;
+      let oscCount = 0;
+
+      class Phase8AMockAudioContext {
+        public state = 'running';
+        public currentTime = 2.0;
+        public sampleRate = 44100;
+        public destination = {};
+
+        resume(): Promise<void> {
+          return Promise.resolve();
+        }
+
+        createOscillator() {
+          return {
+            type: 'sine',
+            frequency: {
+              setValueAtTime() {},
+              exponentialRampToValueAtTime() {},
+            },
+            connect() {},
+            start() {
+              oscCount += 1;
+            },
+            stop() {},
+          };
+        }
+
+        createGain() {
+          return {
+            gain: {
+              setValueAtTime() {},
+              linearRampToValueAtTime() {},
+              exponentialRampToValueAtTime() {},
+            },
+            connect() {},
+          };
+        }
+
+        createBiquadFilter() {
+          return {
+            type: 'bandpass',
+            frequency: { setValueAtTime() {} },
+            Q: { setValueAtTime() {} },
+            connect() {},
+          };
+        }
+
+        createBuffer(_ch: number, len: number, _sr: number) {
+          return { getChannelData: () => new Float32Array(len) };
+        }
+
+        createBufferSource() {
+          return { buffer: null as unknown, connect() {}, start() {}, stop() {} };
+        }
+      }
+
+      try {
+        globalScope.window = {
+          AudioContext: Phase8AMockAudioContext,
+          addEventListener() {},
+          removeEventListener() {},
+        };
+
+        const sound = new SoundService(false);
+
+        const beforePlace = oscCount;
+        sound.playForEvents([
+          {
+            type: 'RUNE_TRAP_PLACED',
+            position: { x: 4, y: 4 },
+            remainingTurns: 4,
+            damage: 14,
+          },
+        ]);
+        assert(oscCount >= beforePlace + 2, 'RUNE_TRAP_PLACED plays runePlace oscillators');
+
+        const beforeTrigger = oscCount;
+        sound.playForEvents([
+          {
+            type: 'RUNE_TRAP_TRIGGERED',
+            entityId: 'ruin_sentinel_01',
+            position: { x: 4, y: 4 },
+            damage: 14,
+            targetRemainingHp: 91,
+          },
+        ]);
+        assert(oscCount >= beforeTrigger + 2, 'RUNE_TRAP_TRIGGERED plays runeTrigger oscillators');
+
+        const beforeDecode = oscCount;
+        sound.playForEvents([
+          {
+            type: 'RUNE_LORE_DECODED',
+            sourceId: 'world_relic',
+            lucidityGain: 5,
+            deepRead: false,
+          },
+        ]);
+        assert(oscCount >= beforeDecode + 2, 'RUNE_LORE_DECODED plays runeDecode oscillators');
+
+        const beforeAct2 = oscCount;
+        sound.playForEvents([
+          {
+            type: 'ACT2_UNLOCKED',
+            submittedNpcId: 'dwarf_smith_01',
+            legalStatus: 'ENVOY',
+            convictCleared: false,
+            endingVariant: 'SOVEREIGN_PACT',
+          },
+        ]);
+        assert(oscCount >= beforeAct2 + 3, 'ACT2_UNLOCKED plays 3-note act2Unlock arpeggio');
+
+        const beforePredator = oscCount;
+        sound.playForEvents([
+          {
+            type: 'ATTACKED',
+            attackerId: 'player',
+            targetId: 'ruin_sentinel_01',
+            damage: 20,
+            targetRemainingHp: 25,
+            predatorInstinctBonus: 5,
+          },
+        ]);
+        assert(
+          oscCount >= beforePredator + 2,
+          'beastkin predatorInstinctBonus triggers elevated traitHit oscillators',
+        );
+
+        const beforeLetter = oscCount;
+        sound.playForEvents([
+          {
+            type: 'PATRON_LETTER_RECEIVED',
+            fromEntityId: 'sanctum_hunter_01',
+            addedToInventory: true,
+            position: { x: 5, y: 4 },
+          },
+        ]);
+        assert(oscCount >= beforeLetter + 2, 'PATRON_LETTER_RECEIVED plays pickup oscillators');
+      } finally {
+        if (hadWindow) {
+          globalScope.window = prevWindow;
+        } else {
+          delete globalScope.window;
+        }
+      }
     },
   },
 ];

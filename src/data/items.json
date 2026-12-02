@@ -100,11 +100,23 @@
     "isRelicShard": true,
     "truth": {
       "name": "Mảnh Báu Vật Rạn Vỡ",
-      "description": "Mảnh tinh thể vỡ ra từ Báu Vật của đợt triệu hồi cũ, bề mặt còn bám vết cháy đen của khóa nhận thức. Cầm trên tay khiến tầm nhìn khẽ rung, thứ mà cả Ban Mật Tấu lẫn Thánh Viện đều ráo riết thu gom."
+      "description": "Mảnh tinh thể vỡ ra từ Báu Vật của đợt triệu hồi cũ, bề mặt còn bám vết cháy đen của khóa nhận thức. Cầm trên tay khiến tầm nhìn khẽ rung, thứ mà cả Ban Chấp Pháp lẫn Thánh Viện đều ráo riết thu gom."
     },
     "illusion": {
       "name": "Mảnh Đá Tà Khí",
       "description": "Mảnh đá vỡ tỏa hơi lạnh buốt xương sót lại từ kho tàng của lũ cốt ma. Hệ thống ghi nhận tín hiệu nhiễu mạnh quanh vật này — cần thu hồi gấp."
+    }
+  },
+  "noble_patron_letter": {
+    "id": "noble_patron_letter",
+    "isPatronLetter": true,
+    "truth": {
+      "name": "Mật Thư Đóng Dấu Gia Huy Cũ",
+      "description": "Thư gửi Hội Đồng Giám Viện từ hậu duệ một dòng quý tộc nhân loại cũ: 'Bạc và dược liệu đã chuyển đủ cho đợt triệu hồi này. Khi Nội Thành thất thủ, nhớ giữ đúng giao ước: hoàn trả đất biên giới và đẩy sạch đám Thú Nhân về lại rừng hoang như trước.'"
+    },
+    "illusion": {
+      "name": "Mật Tín Đội Kháng Chiến",
+      "description": "Bức thư bị mờ nhòe do ẩm mốc, chỉ đọc rõ dòng đầu: 'Đã chuyển đủ bạc và thuốc men hỗ trợ công cuộc giải phóng người sống.' Phần chữ phía dưới bị sương xám che mờ không thể đọc."
     }
   }
 }

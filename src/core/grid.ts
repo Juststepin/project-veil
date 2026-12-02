@@ -21,6 +21,8 @@ export interface DoorDefinition {
   spawnPosition?: Position;
   isExpeditionGate?: boolean;
   isExpeditionReturnGate?: boolean;
+  isCourtHallGate?: boolean;
+  isOuterRuinsGate?: boolean;
 }
 
 export interface RoomDefinition {
@@ -28,6 +30,7 @@ export interface RoomDefinition {
   name: string;
   truth?: { name: string };
   illusion?: { name: string };
+  ambient?: { truth: string; illusion?: string };
   layout: string[];
   doors: DoorDefinition[];
   initialGroundItems?: InitialGroundItemDefinition[];

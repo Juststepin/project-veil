@@ -104,6 +104,21 @@ if (maps) {
     if (room.truth !== undefined || room.illusion !== undefined) {
       checkDualPerception('maps.json', roomId, room);
     }
+    if (room.ambient !== undefined) {
+      if (!room.ambient || typeof room.ambient !== 'object' || Array.isArray(room.ambient)) {
+        fail('maps.json', `Room '${roomId}.ambient' must be an object.`);
+      } else {
+        if (typeof room.ambient.truth !== 'string' || room.ambient.truth.trim() === '') {
+          fail('maps.json', `Room '${roomId}.ambient.truth' must be a non-empty string.`);
+        }
+        if (
+          room.ambient.illusion !== undefined &&
+          (typeof room.ambient.illusion !== 'string' || room.ambient.illusion.trim() === '')
+        ) {
+          fail('maps.json', `Room '${roomId}.ambient.illusion' must be a non-empty string.`);
+        }
+      }
+    }
     if (!Array.isArray(room.layout) || !ALLOWED_GRID_SIZES.has(room.layout.length)) {
       fail(
         'maps.json',
@@ -121,14 +136,15 @@ if (maps) {
       warn('maps.json', `Room '${roomId}' defines no doors.`);
     } else {
       for (const door of room.doors) {
-        if (door.isExpeditionGate !== undefined && typeof door.isExpeditionGate !== 'boolean') {
-          fail('maps.json', `Room '${roomId}' door has non-boolean isExpeditionGate.`);
-        }
-        if (
-          door.isExpeditionReturnGate !== undefined &&
-          typeof door.isExpeditionReturnGate !== 'boolean'
-        ) {
-          fail('maps.json', `Room '${roomId}' door has non-boolean isExpeditionReturnGate.`);
+        for (const gateFlag of [
+          'isExpeditionGate',
+          'isExpeditionReturnGate',
+          'isCourtHallGate',
+          'isOuterRuinsGate',
+        ]) {
+          if (door[gateFlag] !== undefined && typeof door[gateFlag] !== 'boolean') {
+            fail('maps.json', `Room '${roomId}' door has non-boolean ${gateFlag}.`);
+          }
         }
         const doorTile = tileAt(room, door.position);
         if (doorTile !== 'D') {
@@ -207,7 +223,7 @@ if (modifiers) {
   }
 }
 
-// 3. Validate items.json dual perception, optional healAmount, buyPrice, isRelicShard & World Relic schema
+// 3. Validate items.json dual perception, optional healAmount, buyPrice, isRelicShard, isPatronLetter & World Relic schema
 if (items) {
   for (const [itemId, item] of Object.entries(items)) {
     checkDualPerception('items.json', itemId, item);
@@ -230,6 +246,9 @@ if (items) {
     }
     if (item.isRelicShard !== undefined && typeof item.isRelicShard !== 'boolean') {
       fail('items.json', `Item '${itemId}.isRelicShard' must be a boolean.`);
+    }
+    if (item.isPatronLetter !== undefined && typeof item.isPatronLetter !== 'boolean') {
+      fail('items.json', `Item '${itemId}.isPatronLetter' must be a boolean.`);
     }
 
     if (item.isWorldRelic !== undefined && typeof item.isWorldRelic !== 'boolean') {
@@ -286,7 +305,9 @@ const ALLOWED_FACTIONS = new Set([
   'civilian',
   'empire_guard',
   'sanctum',
+  'sanctum_agent',
   'outlaw_deserter',
+  'ruin_sentinel',
   'neutral',
 ]);
 const ALLOWED_AI_BEHAVIORS = new Set([
@@ -297,24 +318,49 @@ const ALLOWED_AI_BEHAVIORS = new Set([
   'inner_magistrate',
   'border_patrol',
   'hostile_deserter',
+  'ruin_sentinel',
+  'sanctum_hunter',
 ]);
 const ALLOWED_HUB_ROLES = new Set([
   'market_smith',
   'penal_warden',
   'sewer_broker',
   'sanctum_agent',
+  'court_inquisitor',
 ]);
 const ALLOWED_LEGAL_STATUS_KEYS = new Set(['CITIZEN', 'ENVOY', 'CONVICT', 'OUTLAW']);
 const ALLOWED_SUBMIT_SHARD_KEYS = new Set(['truth', 'illusion', 'convict']);
+const ALLOWED_SUBMIT_LETTER_KEYS = new Set([
+  'truth',
+  'illusion',
+  'convict',
+  'beastkinAddon',
+  'convictBeastkinAddon',
+]);
+const FORBIDDEN_DEF_KEYS = new Set(['def', 'defense', 'defBonus', 'defenseBonus']);
 
 // 4. Validate entities.json cross-references (rooms, tiles, drops, races, AI behaviors, hub NPCs, objects, dual perception)
 if (entities) {
   if (!entities.player) {
     fail('entities.json', "Missing required 'player' entity.");
   }
+  const entityKeys = Object.keys(entities);
+  const sentinelIdx = entityKeys.indexOf('ruin_sentinel_01');
+  const hunterIdx = entityKeys.indexOf('sanctum_hunter_01');
+  if (sentinelIdx !== -1 && hunterIdx !== -1 && sentinelIdx > hunterIdx) {
+    fail(
+      'entities.json',
+      "'ruin_sentinel_01' must appear before 'sanctum_hunter_01' so Turn 0 approach & 4-hit rescue cadence match spec.",
+    );
+  }
   const occupiedByRoom = new Map();
 
   for (const [entityId, entity] of Object.entries(entities)) {
+    for (const k of Object.keys(entity)) {
+      if (FORBIDDEN_DEF_KEYS.has(k)) {
+        fail('entities.json', `Entity '${entityId}' defines forbidden DEF key '${k}'.`);
+      }
+    }
     checkDualPerception('entities.json', entityId, entity);
     if (entityId !== 'player') {
       for (const layer of ['truth', 'illusion']) {
@@ -356,11 +402,39 @@ if (entities) {
         fail('entities.json', `Entity '${entityId}' defines hubRole without isHubNpc: true.`);
       }
     }
-    if (
-      entity.refuseTalkDialogue !== undefined &&
-      (typeof entity.refuseTalkDialogue !== 'string' || entity.refuseTalkDialogue.trim() === '')
-    ) {
-      fail('entities.json', `Entity '${entityId}.refuseTalkDialogue' must be a non-empty string.`);
+    for (const optStrKey of [
+      'refuseTalkDialogue',
+      'envoyUndeadAddon',
+      'provokedInKeepDialogue',
+      'fallenInKeepLog',
+    ]) {
+      if (
+        entity[optStrKey] !== undefined &&
+        (typeof entity[optStrKey] !== 'string' || entity[optStrKey].trim() === '')
+      ) {
+        fail('entities.json', `Entity '${entityId}.${optStrKey}' must be a non-empty string.`);
+      }
+    }
+    if (entity.runecasterDeepRead !== undefined) {
+      if (
+        !entity.runecasterDeepRead ||
+        typeof entity.runecasterDeepRead !== 'object' ||
+        Array.isArray(entity.runecasterDeepRead)
+      ) {
+        fail('entities.json', `Entity '${entityId}.runecasterDeepRead' must be an object.`);
+      } else {
+        for (const deepKey of ['truth', 'illusionGlitch']) {
+          if (
+            typeof entity.runecasterDeepRead[deepKey] !== 'string' ||
+            entity.runecasterDeepRead[deepKey].trim() === ''
+          ) {
+            fail(
+              'entities.json',
+              `Entity '${entityId}.runecasterDeepRead.${deepKey}' must be a non-empty string.`,
+            );
+          }
+        }
+      }
     }
     if (entity.submitShardDialogue !== undefined) {
       if (
@@ -390,6 +464,39 @@ if (entities) {
             fail(
               'entities.json',
               `Entity '${entityId}.submitShardDialogue.${key}' must be a non-empty string.`,
+            );
+          }
+        }
+      }
+    }
+    if (entity.submitLetterDialogue !== undefined) {
+      if (
+        !entity.submitLetterDialogue ||
+        typeof entity.submitLetterDialogue !== 'object' ||
+        Array.isArray(entity.submitLetterDialogue)
+      ) {
+        fail('entities.json', `Entity '${entityId}.submitLetterDialogue' must be an object.`);
+      } else {
+        if (
+          typeof entity.submitLetterDialogue.truth !== 'string' ||
+          entity.submitLetterDialogue.truth.trim() === ''
+        ) {
+          fail(
+            'entities.json',
+            `Entity '${entityId}.submitLetterDialogue.truth' must be a non-empty string.`,
+          );
+        }
+        for (const [key, line] of Object.entries(entity.submitLetterDialogue)) {
+          if (!ALLOWED_SUBMIT_LETTER_KEYS.has(key)) {
+            fail(
+              'entities.json',
+              `Entity '${entityId}.submitLetterDialogue' has unsupported key '${key}'.`,
+            );
+          }
+          if (typeof line !== 'string' || line.trim() === '') {
+            fail(
+              'entities.json',
+              `Entity '${entityId}.submitLetterDialogue.${key}' must be a non-empty string.`,
             );
           }
         }
@@ -428,9 +535,46 @@ if (entities) {
     }
 
     if (entity.raceTalkDialogue && typeof entity.raceTalkDialogue === 'object' && races) {
-      for (const raceKey of Object.keys(entity.raceTalkDialogue)) {
+      for (const [raceKey, line] of Object.entries(entity.raceTalkDialogue)) {
         if (!races[raceKey]) {
           fail('entities.json', `Entity '${entityId}' raceTalkDialogue references unknown race '${raceKey}'.`);
+        }
+        if (typeof line !== 'string' || line.trim() === '') {
+          fail('entities.json', `Entity '${entityId}.raceTalkDialogue.${raceKey}' must be a non-empty string.`);
+        }
+      }
+    }
+
+    if (entity.raceStatusTalkDialogue !== undefined) {
+      if (
+        !entity.raceStatusTalkDialogue ||
+        typeof entity.raceStatusTalkDialogue !== 'object' ||
+        Array.isArray(entity.raceStatusTalkDialogue)
+      ) {
+        fail('entities.json', `Entity '${entityId}.raceStatusTalkDialogue' must be an object.`);
+      } else if (races) {
+        for (const [raceKey, statusMap] of Object.entries(entity.raceStatusTalkDialogue)) {
+          if (!races[raceKey]) {
+            fail('entities.json', `Entity '${entityId}.raceStatusTalkDialogue' references unknown race '${raceKey}'.`);
+          }
+          if (!statusMap || typeof statusMap !== 'object' || Array.isArray(statusMap)) {
+            fail('entities.json', `Entity '${entityId}.raceStatusTalkDialogue.${raceKey}' must be an object.`);
+            continue;
+          }
+          for (const [statusKey, line] of Object.entries(statusMap)) {
+            if (!ALLOWED_LEGAL_STATUS_KEYS.has(statusKey)) {
+              fail(
+                'entities.json',
+                `Entity '${entityId}.raceStatusTalkDialogue.${raceKey}' has unsupported status key '${statusKey}'.`,
+              );
+            }
+            if (typeof line !== 'string' || line.trim() === '') {
+              fail(
+                'entities.json',
+                `Entity '${entityId}.raceStatusTalkDialogue.${raceKey}.${statusKey}' must be a non-empty string.`,
+              );
+            }
+          }
         }
       }
     }
@@ -452,7 +596,7 @@ if (entities) {
   }
 }
 
-// 5. Validate races.json & classes.json trait structure & numeric modifiers
+// 5. Validate races.json & classes.json trait structure & numeric modifiers (0% DEF)
 const ALLOWED_TRAIT_KEYS = new Set([
   'id',
   'name',
@@ -465,6 +609,10 @@ const ALLOWED_TRAIT_KEYS = new Set([
   'waitDamageMultiplier',
   'riposteBonusDamage',
   'fullHpBonusDamage',
+  'lowHpBonusDamage',
+  'runeTrapDamage',
+  'runeTrapDuration',
+  'runeDecodeLucidity',
 ]);
 
 const POSITIVE_NUMERIC_TRAIT_KEYS = [
@@ -474,6 +622,10 @@ const POSITIVE_NUMERIC_TRAIT_KEYS = [
   'comboBonusDamage',
   'riposteBonusDamage',
   'fullHpBonusDamage',
+  'lowHpBonusDamage',
+  'runeTrapDamage',
+  'runeTrapDuration',
+  'runeDecodeLucidity',
 ];
 
 for (const [filename, catalog] of [
@@ -482,6 +634,11 @@ for (const [filename, catalog] of [
 ]) {
   if (!catalog) continue;
   for (const [id, entry] of Object.entries(catalog)) {
+    for (const k of Object.keys(entry)) {
+      if (FORBIDDEN_DEF_KEYS.has(k)) {
+        fail(filename, `Entry '${id}' defines forbidden DEF key '${k}'.`);
+      }
+    }
     if (
       !entry.trait ||
       typeof entry.trait !== 'object' ||
@@ -506,13 +663,15 @@ for (const [filename, catalog] of [
           fail(filename, `Entry '${id}.trait.${numKey}' must be a positive number (got ${val}).`);
         }
       }
-      if (entry.trait.maxTriggersPerTurn !== undefined) {
-        const cap = entry.trait.maxTriggersPerTurn;
-        if (!Number.isInteger(cap) || cap < 1) {
-          fail(
-            filename,
-            `Entry '${id}.trait.maxTriggersPerTurn' must be an integer >= 1 (got ${cap}).`,
-          );
+      for (const intKey of ['maxTriggersPerTurn', 'runeTrapDuration']) {
+        if (entry.trait[intKey] !== undefined) {
+          const cap = entry.trait[intKey];
+          if (!Number.isInteger(cap) || cap < 1) {
+            fail(
+              filename,
+              `Entry '${id}.trait.${intKey}' must be an integer >= 1 (got ${cap}).`,
+            );
+          }
         }
       }
       if (entry.trait.waitDamageMultiplier !== undefined) {

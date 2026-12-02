@@ -6,7 +6,9 @@ export type Faction =
   | 'civilian'
   | 'empire_guard'
   | 'sanctum'
+  | 'sanctum_agent'
   | 'outlaw_deserter'
+  | 'ruin_sentinel'
   | 'neutral';
 export type AiBehavior =
   | 'flee_when_hurt'
@@ -15,19 +17,27 @@ export type AiBehavior =
   | 'checkpoint_boss'
   | 'inner_magistrate'
   | 'border_patrol'
-  | 'hostile_deserter';
+  | 'hostile_deserter'
+  | 'ruin_sentinel'
+  | 'sanctum_hunter';
 
 export type FilterChoice = 'UNDECIDED' | 'KEEP' | 'BREAK';
 export type EndingId = 'SUMMONER_BLADE' | 'AWAKENED' | 'SOVEREIGN_PACT';
 export type CheckpointResolution = 'UNRESOLVED' | 'ESCORTED' | 'BREACHED';
 export type TribunalChoice = 'ACCEPT_DECREE' | 'PRESENT_RELIC' | 'DEFY_TRIBUNAL';
 export type LegalStatus = 'UNREGISTERED' | 'CITIZEN' | 'ENVOY' | 'CONVICT' | 'OUTLAW';
-export type HubNpcRole = 'market_smith' | 'penal_warden' | 'sewer_broker' | 'sanctum_agent';
+export type HubNpcRole =
+  | 'market_smith'
+  | 'penal_warden'
+  | 'sewer_broker'
+  | 'sanctum_agent'
+  | 'court_inquisitor';
 export type HubActionChoice =
   | 'BUY_RATION'
   | 'CLAIM_FREE_SUPPLY'
   | 'REST_HEAL'
   | 'SUBMIT_RELIC_SHARD'
+  | 'SUBMIT_PATRON_LETTER'
   | 'CLOSE_HUB_MENU';
 export type TribunalTransitionResolution =
   | 'CITIZEN'
@@ -40,9 +50,12 @@ export type GateLockReason =
   | 'TRIBUNAL_CONCLUDED'
   | 'CONVICT_BARRED'
   | 'OUTLAW_LOCKDOWN'
-  | 'EXPEDITION_UNBRIEFED';
-export type RaceId = 'human' | 'dark_elf' | 'undead_outsider';
-export type ClassId = 'brawler' | 'iron_vanguard' | 'spellblade';
+  | 'EXPEDITION_UNBRIEFED'
+  | 'COURT_HALL_UNSUMMONED'
+  | 'OUTER_RUINS_LOCKED';
+export type GateLockedReason = GateLockReason;
+export type RaceId = 'human' | 'dark_elf' | 'undead_outsider' | 'beastkin';
+export type ClassId = 'brawler' | 'iron_vanguard' | 'spellblade' | 'runecaster';
 
 export interface ImperialRecord {
   guardsKilled: number;
@@ -61,6 +74,10 @@ export interface TraitConfig {
   waitDamageMultiplier?: number;
   riposteBonusDamage?: number;
   fullHpBonusDamage?: number;
+  lowHpBonusDamage?: number;
+  runeTrapDamage?: number;
+  runeTrapDuration?: number;
+  runeDecodeLucidity?: number;
 }
 
 export interface RaceConfig {
@@ -114,6 +131,7 @@ export type PlayerAction =
   | { type: 'MOVE'; direction: Direction }
   | { type: 'WAIT' }
   | { type: 'USE_ITEM'; itemId: string }
+  | { type: 'INSPECT_RELIC' }
   | { type: 'CHOOSE_FILTER'; choice: 'KEEP' | 'BREAK' }
   | { type: 'CHOOSE_BOSS_ACTION'; choice: 'SURRENDER' | 'FIGHT' }
   | { type: 'CHOOSE_TRIBUNAL_ACTION'; choice: TribunalChoice }
@@ -147,6 +165,13 @@ export interface GroundItem {
   position: Position;
 }
 
+export interface RuneTrapState {
+  roomId: string;
+  position: Position;
+  remainingTurns: number;
+  damage: number;
+}
+
 export interface GameState {
   currentRoomId: string;
   player: EntityState;
@@ -163,6 +188,11 @@ export interface GameState {
   convictCleared: boolean;
   relicShardGlitchTriggered: boolean;
   submittedShardNpcId: string | null;
+  act2Unlocked: boolean;
+  activeRuneTrap: RuneTrapState | null;
+  decodedRuneSourceIds: string[];
+  hunterDeliveredLetter: boolean;
+  submittedLetterNpcId: string | null;
   lucidity: number;
   isGameOver: boolean;
   filterChoice: FilterChoice;
@@ -221,6 +251,7 @@ export type GameEvent =
       healAmount: number;
       appliedModifierId: string;
     }
+  | { type: 'ENVOY_DEMOTED'; newStatus: LegalStatus }
   | {
       type: 'ATTACKED';
       attackerId: string;
@@ -230,6 +261,7 @@ export type GameEvent =
       targetPosition?: Position;
       triggeredTraitId?: AttackTraitId;
       bonusDamage?: number;
+      predatorInstinctBonus?: number;
     }
   | {
       type: 'ENEMY_ATTACKED';
@@ -259,13 +291,43 @@ export type GameEvent =
       legalStatus?: LegalStatus;
       raceId?: RaceId;
       isRefuseTalk?: boolean;
+      isRescueTalk?: boolean;
+      isKeepBetrayal?: boolean;
     }
   | { type: 'OBJECT_INSPECTED'; entityId: string; roomId: string; position: Position }
+  | {
+      type: 'RUNE_TRAP_PLACED';
+      position: Position;
+      remainingTurns: number;
+      damage: number;
+    }
+  | {
+      type: 'RUNE_TRAP_TRIGGERED';
+      entityId: string;
+      damage: number;
+      targetRemainingHp: number;
+      position: Position;
+    }
+  | { type: 'RUNE_TRAP_EXPIRED'; position: Position }
+  | {
+      type: 'RUNE_LORE_DECODED';
+      sourceId: string;
+      lucidityGain: number;
+      deepRead: boolean;
+      position?: Position;
+    }
   | { type: 'AI_FLED'; entityId: string; from: Position; to: Position }
   | { type: 'ENTITY_DIED'; entityId: string }
+  | { type: 'SANCTUM_HUNTER_FALLEN'; position: Position; droppedItemId: string }
   | { type: 'PLAYER_DIED' }
   | { type: 'ITEM_DROPPED'; itemId: string; entityId: string; position: Position }
   | { type: 'ITEM_PICKED_UP'; itemId: string }
+  | {
+      type: 'PATRON_LETTER_RECEIVED';
+      fromEntityId: string;
+      addedToInventory: boolean;
+      position: Position;
+    }
   | { type: 'RELIC_SHARD_GLITCHED'; itemId: string }
   | { type: 'INVENTORY_FULL'; maxSlots: number }
   | {
@@ -319,6 +381,20 @@ export type GameEvent =
       silverReward: number;
       remainingSilver: number;
       clearedConvictStatus: boolean;
+      endingId: EndingId;
+    }
+  | {
+      type: 'ACT2_UNLOCKED';
+      submittedNpcId: string;
+      legalStatus: LegalStatus;
+      convictCleared: boolean;
+      endingVariant: EndingId;
+    }
+  | {
+      type: 'PATRON_LETTER_SUBMITTED';
+      entityId: string;
+      silverReward: number;
+      remainingSilver: number;
       endingId: EndingId;
     }
   | { type: 'EXPEDITION_DEPARTED'; fromRoomId: string; legalStatus: LegalStatus }

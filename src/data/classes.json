@@ -38,5 +38,20 @@
       "description": "Đòn đầu tiên vào mục tiêu còn đầy máu gây thêm +10 sát thương.",
       "fullHpBonusDamage": 10
     }
+  },
+  "runecaster": {
+    "id": "runecaster",
+    "name": "Cổ Ngữ Sư",
+    "description": "Bậc thầy văn tự cổ ngoại giới, chuyên giải mã di tích thất lạc và đặt bẫy cổ ngữ chặn lối đi.",
+    "maxHpBonus": 0,
+    "attackBonus": 0,
+    "trait": {
+      "id": "rune_trap",
+      "name": "Bẫy Cổ Ngữ",
+      "description": "Dùng lệnh Chờ để khắc 1 Bẫy Cổ Ngữ dưới chân (tồn tại 4 lượt, đặt bẫy mới tự thay bẫy cũ), kích nổ gây 14 sát thương khi kẻ địch bước vào ô bẫy; đọc được lớp chữ chìm tại di tích cổ và nhận thêm +5 Độ Tỉnh Táo (1 lần mỗi nguồn) khi khảo sát bia đá hoặc di vật ngoại giới.",
+      "runeTrapDamage": 14,
+      "runeTrapDuration": 4,
+      "runeDecodeLucidity": 5
+    }
   }
 }

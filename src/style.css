@@ -171,9 +171,9 @@ body {
   gap: 5px;
 }
 
-/* Đệm đáy an toàn để thanh sticky "Khởi hành" không che thẻ thứ 3 (Kiếm Khách Ma Đạo) trên 375x667 */
+/* Đệm đáy an toàn để thanh sticky "Khởi hành" không che hàng thẻ lớp nghề cuối (Cổ Ngữ Sư) trên 375x667 */
 .build-class-group {
-  padding-bottom: 20px;
+  padding-bottom: 24px;
 }
 
 .build-group-title {
@@ -186,24 +186,27 @@ body {
 }
 
 .build-option-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
 }
 
 .build-card {
   width: 100%;
-  border-radius: 10px;
-  padding: 7px 10px;
+  min-width: 0;
+  height: 100%;
+  border-radius: 9px;
+  padding: 6px 8px;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-surface);
   color: var(--text-primary);
   text-align: left;
   display: flex;
   flex-direction: column;
+  justify-content: flex-start;
   gap: 3px;
   cursor: pointer;
-  scroll-margin-bottom: 108px;
+  scroll-margin-bottom: 112px;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition:
@@ -224,16 +227,18 @@ body {
 
 .build-card-header {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
 }
 
 .build-card-name {
-  font-size: 0.8rem;
+  font-size: 0.74rem;
   font-weight: 700;
+  line-height: 1.24;
   color: var(--text-primary);
+  word-break: break-word;
 }
 
 .build-card-selected .build-card-name {
@@ -242,19 +247,23 @@ body {
 
 .build-card-stats {
   font-family: var(--font-mono);
-  font-size: 0.66rem;
+  font-size: 0.6rem;
   font-weight: 600;
+  line-height: 1.25;
   color: #99f6e4;
   background-color: var(--bg-inset);
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
-  padding: 1px 6px;
+  padding: 1px 5px;
+  max-width: 100%;
+  white-space: nowrap;
 }
 
 .build-card-trait {
-  font-size: 0.73rem;
-  line-height: 1.36;
+  font-size: 0.67rem;
+  line-height: 1.32;
   color: var(--text-secondary);
+  word-break: break-word;
 }
 
 .build-trait-tag {
@@ -264,14 +273,15 @@ body {
 
 .build-card-warning {
   margin-top: 1px;
-  padding: 4px 7px;
+  padding: 3px 6px;
   border-radius: 6px;
   border-left: 2px solid var(--accent-glitch);
   background-color: rgba(245, 158, 11, 0.12);
   font-family: var(--font-mono);
-  font-size: 0.65rem;
-  line-height: 1.34;
+  font-size: 0.6rem;
+  line-height: 1.3;
   color: #fcd34d;
+  word-break: break-word;
 }
 
 .build-footer {
@@ -795,6 +805,12 @@ body {
 .swatch-object {
   background-color: #475569;
   box-shadow: inset 0 0 0 1.5px #fde68a;
+}
+
+.swatch-rune {
+  background-color: rgba(56, 189, 248, 0.24);
+  color: #bae6fd;
+  box-shadow: inset 0 0 0 1px #38bdf8;
 }
 
 .swatch-item {
@@ -1474,6 +1490,20 @@ body {
   color: var(--text-secondary);
 }
 
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.item-detail .action-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.3;
+}
+
 .debug-bar {
   display: flex;
   align-items: center;
@@ -1523,6 +1553,12 @@ body {
 .action-accent {
   color: var(--accent-glitch);
   background-color: rgba(245, 158, 11, 0.1);
+}
+
+.action-rune {
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.45);
+  background-color: rgba(56, 189, 248, 0.14);
 }
 
 .action-heal {
@@ -1657,6 +1693,24 @@ body {
 }
 
 @media (max-width: 380px) {
+  .brand-row {
+    gap: 4px;
+  }
+
+  .game-title {
+    font-size: 0.85rem;
+  }
+
+  .phase-tag {
+    font-size: 0.54rem;
+    letter-spacing: 0;
+  }
+
+  .guide-toggle-btn {
+    padding: 4px 6px;
+    font-size: 0.64rem;
+  }
+
   .hud-strip {
     padding-left: 7px;
     padding-right: 7px;

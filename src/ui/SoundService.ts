@@ -8,7 +8,11 @@ export type SoundEffectName =
   | 'heal'
   | 'pickup'
   | 'glitch'
-  | 'ending';
+  | 'ending'
+  | 'runePlace'
+  | 'runeTrigger'
+  | 'runeDecode'
+  | 'act2Unlock';
 
 type AudioContextConstructor = typeof AudioContext;
 
@@ -125,6 +129,18 @@ export class SoundService {
       case 'ending':
         this.playEnding(ctx, startAt);
         break;
+      case 'runePlace':
+        this.playRunePlace(ctx, startAt);
+        break;
+      case 'runeTrigger':
+        this.playRuneTrigger(ctx, startAt);
+        break;
+      case 'runeDecode':
+        this.playRuneDecode(ctx, startAt);
+        break;
+      case 'act2Unlock':
+        this.playAct2Unlock(ctx, startAt);
+        break;
     }
   }
 
@@ -148,12 +164,18 @@ export class SoundService {
       const attacked = events.find((e) => e.type === 'ATTACKED');
       const usedItem = events.find((e) => e.type === 'ITEM_USED');
       const hubRested = events.some((e) => e.type === 'HUB_RESTED');
+      const runePlaced = events.some((e) => e.type === 'RUNE_TRAP_PLACED');
+      const runeTriggered = events.some((e) => e.type === 'RUNE_TRAP_TRIGGERED');
+      const runeDecoded = events.some((e) => e.type === 'RUNE_LORE_DECODED');
+      const act2Unlocked = events.some((e) => e.type === 'ACT2_UNLOCKED');
       const hubAcquired = events.some(
         (e) =>
           e.type === 'HUB_RATION_BOUGHT' ||
           e.type === 'HUB_SUPPLY_CLAIMED' ||
           e.type === 'OBJECT_INSPECTED' ||
-          e.type === 'RELIC_SHARD_SUBMITTED',
+          e.type === 'RELIC_SHARD_SUBMITTED' ||
+          e.type === 'PATRON_LETTER_RECEIVED' ||
+          e.type === 'PATRON_LETTER_SUBMITTED',
       );
       const pickedUpGround = events.some((e) => e.type === 'ITEM_PICKED_UP');
       const stepped = events.some(
@@ -170,11 +192,17 @@ export class SoundService {
         this.play('heal', nextDelay);
         nextDelay += 0.09;
       } else if (attacked && attacked.type === 'ATTACKED') {
-        this.play(attacked.triggeredTraitId ? 'traitHit' : 'attack', nextDelay);
+        const isTrait = Boolean(
+          attacked.triggeredTraitId || attacked.predatorInstinctBonus,
+        );
+        this.play(isTrait ? 'traitHit' : 'attack', nextDelay);
         nextDelay += 0.09;
       } else if (usedItem || hubRested) {
         this.play('heal', nextDelay);
         nextDelay += 0.09;
+      } else if (runePlaced) {
+        this.play('runePlace', nextDelay);
+        nextDelay += 0.08;
       } else if (hubAcquired) {
         this.play('pickup', nextDelay);
         nextDelay += 0.08;
@@ -190,9 +218,20 @@ export class SoundService {
         nextDelay += 0.07;
       }
 
+      if (runeTriggered) {
+        this.play('runeTrigger', nextDelay);
+        nextDelay += 0.09;
+      }
+
+      if (runeDecoded) {
+        this.play('runeDecode', nextDelay);
+        nextDelay += 0.08;
+      }
+
       if (
         !attacked &&
         !relicActivated &&
+        !runeTriggered &&
         events.some((e) => e.type === 'NPC_ATTACKED_NPC')
       ) {
         this.play('attack', nextDelay);
@@ -215,12 +254,18 @@ export class SoundService {
         (e) =>
           e.type === 'FILTER_THRESHOLD_REACHED' ||
           e.type === 'ROOM_AMBIENT_OBSERVED' ||
-          e.type === 'RELIC_SHARD_GLITCHED',
+          e.type === 'RELIC_SHARD_GLITCHED' ||
+          e.type === 'ENVOY_DEMOTED',
       );
 
       if (crossedIntoGlitch || hasAmbientOrThreshold) {
         this.play('glitch', nextDelay);
         nextDelay += 0.08;
+      }
+
+      if (act2Unlocked) {
+        this.play('act2Unlock', nextDelay);
+        nextDelay += 0.1;
       }
 
       if (events.some((e) => e.type === 'GAME_ENDED')) {
@@ -489,5 +534,91 @@ export class SoundService {
       osc.start(t);
       osc.stop(t + 0.54);
     }
+  }
+
+  private playRunePlace(ctx: AudioContext, t: number): void {
+    const notes = [587.33, 783.99];
+    notes.forEach((freq, idx) => {
+      const noteStart = t + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, noteStart);
+
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.linearRampToValueAtTime(0.05, noteStart + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.095);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(noteStart);
+      osc.stop(noteStart + 0.1);
+    });
+  }
+
+  private playRuneTrigger(ctx: AudioContext, t: number): void {
+    const bass = ctx.createOscillator();
+    const spark = ctx.createOscillator();
+    const gain = ctx.createGain();
+
+    bass.type = 'sawtooth';
+    bass.frequency.setValueAtTime(420, t);
+    bass.frequency.exponentialRampToValueAtTime(120, t + 0.13);
+
+    spark.type = 'sine';
+    spark.frequency.setValueAtTime(920, t);
+    spark.frequency.exponentialRampToValueAtTime(460, t + 0.11);
+
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.075, t + 0.009);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.145);
+
+    bass.connect(gain);
+    spark.connect(gain);
+    gain.connect(ctx.destination);
+    bass.start(t);
+    spark.start(t);
+    bass.stop(t + 0.15);
+    spark.stop(t + 0.15);
+  }
+
+  private playRuneDecode(ctx: AudioContext, t: number): void {
+    const notes = [523.25, 659.25, 987.77];
+    notes.forEach((freq, idx) => {
+      const noteStart = t + idx * 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, noteStart);
+
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.linearRampToValueAtTime(0.048, noteStart + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.12);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(noteStart);
+      osc.stop(noteStart + 0.125);
+    });
+  }
+
+  private playAct2Unlock(ctx: AudioContext, t: number): void {
+    const chord = [220, 277.18, 329.63, 440];
+    chord.forEach((freq, idx) => {
+      const noteStart = t + idx * 0.04;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, noteStart);
+
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.linearRampToValueAtTime(0.042, noteStart + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, noteStart + 0.34);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(noteStart);
+      osc.stop(noteStart + 0.36);
+    });
   }
 }
