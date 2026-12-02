@@ -41,6 +41,19 @@ const COLORS = {
   objectInner: '#64748b',
   objectBorder: '#fde68a',
   objectGlyph: '#fef08a',
+  warrantFill: '#5c4b37',
+  warrantPaper: '#e7d5b5',
+  warrantBorder: '#fde68a',
+  warrantInk: '#5c3a1e',
+  tabletFill: '#1e293b',
+  tabletInner: '#334155',
+  tabletBorder: '#7dd3fc',
+  tabletRune: '#38bdf8',
+  runeTrapFill: 'rgba(56, 189, 248, 0.2)',
+  runeTrapBorder: '#38bdf8',
+  runeTrapGlyph: '#bae6fd',
+  runeTrapCountBg: 'rgba(10, 14, 13, 0.88)',
+  runeTrapCountText: '#e0f2fe',
   bossFill: '#dc2626',
   bossInner: '#7f1d1d',
   bossBorder: '#f59e0b',
@@ -56,6 +69,8 @@ const COLORS = {
   floatEnemyHit: '#f87171',
   floatTraitGold: '#fde047',
   floatStele: '#fde68a',
+  floatRune: '#7dd3fc',
+  floatDecode: '#bae6fd',
   floatHeal: '#4ade80',
   floatHealAdaptability: '#86efac',
   textOutline: 'rgba(10, 14, 13, 0.92)',
@@ -225,7 +240,9 @@ export class CanvasRenderer {
       }
 
       if (event.type === 'ATTACKED' && event.targetPosition) {
-        const isTraitHit = Boolean(event.triggeredTraitId);
+        const isTraitHit = Boolean(
+          event.triggeredTraitId || event.predatorInstinctBonus,
+        );
         this.hitFlashes.push({
           position: { ...event.targetPosition },
           startTime: now,
@@ -238,6 +255,38 @@ export class CanvasRenderer {
           now,
           isTraitHit,
         );
+      } else if (event.type === 'RUNE_TRAP_PLACED' && event.position) {
+        this.spawnFloatingText(
+          event.position,
+          '✦',
+          COLORS.floatRune,
+          now,
+          true,
+        );
+      } else if (event.type === 'RUNE_TRAP_TRIGGERED' && event.position) {
+        this.hitFlashes.push({
+          position: { ...event.position },
+          startTime: now,
+          isPlayerTile: false,
+        });
+        this.spawnFloatingText(
+          event.position,
+          `-${event.damage}!`,
+          COLORS.floatRune,
+          now,
+          true,
+        );
+      } else if (event.type === 'RUNE_LORE_DECODED') {
+        const decodePos = event.position ?? this.lastState?.player.position;
+        if (decodePos) {
+          this.spawnFloatingText(
+            decodePos,
+            event.lucidityGain > 0 ? `+${event.lucidityGain}` : '✦',
+            COLORS.floatDecode,
+            now,
+            true,
+          );
+        }
       } else if (event.type === 'NPC_ATTACKED_NPC' && event.targetPosition) {
         this.hitFlashes.push({
           position: { ...event.targetPosition },
@@ -501,6 +550,41 @@ export class CanvasRenderer {
       }
     }
 
+    // 2.5. Vẽ Bẫy Cổ Ngữ đang hoạt động của Cổ Ngữ Sư (phát sáng xanh-lam nhạt + số lượt còn lại góc ô)
+    const trap = state.activeRuneTrap;
+    if (trap && trap.roomId === roomId) {
+      const tx = trap.position.x * tileSize;
+      const ty = trap.position.y * tileSize;
+      const cx = tx + tileSize / 2;
+      const cy = ty + tileSize / 2;
+      const radius = tileSize * 0.34;
+
+      ctx.save();
+      ctx.fillStyle = COLORS.runeTrapFill;
+      ctx.fillRect(tx + 2, ty + 2, tileSize - 4, tileSize - 4);
+      ctx.strokeStyle = COLORS.runeTrapBorder;
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(tx + 2.5, ty + 2.5, tileSize - 5, tileSize - 5);
+
+      // Ký hiệu hình thoi cổ ngữ ở giữa ô sàn
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - radius);
+      ctx.lineTo(cx + radius, cy);
+      ctx.lineTo(cx, cy + radius);
+      ctx.lineTo(cx - radius, cy);
+      ctx.closePath();
+      ctx.strokeStyle = COLORS.runeTrapGlyph;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Vòng tròn nhỏ tâm cổ ngữ
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(2, tileSize * 0.1), 0, Math.PI * 2);
+      ctx.fillStyle = COLORS.runeTrapGlyph;
+      ctx.fill();
+      ctx.restore();
+    }
+
     // 3. Vẽ vật phẩm rơi trong phòng hiện tại (màu vàng)
     const roomItems = state.groundItems.filter((item) => item.roomId === roomId);
     for (const item of roomItems) {
@@ -515,7 +599,7 @@ export class CanvasRenderer {
       ctx.fillRect(px + size * 0.25, py + size * 0.25, size * 0.5, size * 0.5);
     }
 
-    // 4. Vẽ các thực thể sống trong phòng hiện tại (phân biệt Bia khảo cổ / Giao tiếp / Boss / Địch thường)
+    // 4. Vẽ các thực thể sống trong phòng hiện tại (phân biệt Vật thể khảo cổ / Giao tiếp / Boss / Địch thường)
     const roomEntities = state.entities.filter(
       (entity) => entity.roomId === roomId && entity.hp > 0,
     );
@@ -543,6 +627,53 @@ export class CanvasRenderer {
       const size = tileSize - pad * 2;
 
       if (isInteractableObject) {
+        if (entity.id === 'conscription_warrant') {
+          // Bảng niêm yết lệnh án sung quân (khung gỗ + tờ giấy da + dòng mực)
+          const bx = entity.position.x * tileSize + tileSize * 0.14;
+          const by = entity.position.y * tileSize + tileSize * 0.14;
+          const bw = tileSize * 0.72;
+          const bh = tileSize * 0.72;
+          ctx.fillStyle = COLORS.warrantFill;
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = COLORS.warrantBorder;
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(bx + 0.8, by + 0.8, bw - 1.6, bh - 1.6);
+
+          const paperInset = Math.max(2.5, tileSize * 0.09);
+          ctx.fillStyle = COLORS.warrantPaper;
+          ctx.fillRect(bx + paperInset, by + paperInset, bw - paperInset * 2, bh - paperInset * 2);
+
+          ctx.fillStyle = COLORS.warrantInk;
+          const lineH = Math.max(1.2, tileSize * 0.05);
+          for (const frac of [0.32, 0.5, 0.68]) {
+            ctx.fillRect(bx + paperInset + 2, by + bh * frac, bw - (paperInset + 2) * 2, lineH);
+          }
+          continue;
+        }
+
+        if (entity.id === 'ruin_rune_tablet') {
+          // Phiến đá khắc cổ ngữ ngoại giới (đá xanh thẫm + mạch cổ ngữ xanh-lam sáng)
+          const tx = entity.position.x * tileSize + tileSize * 0.16;
+          const ty = entity.position.y * tileSize + tileSize * 0.12;
+          const tw = tileSize * 0.68;
+          const th = tileSize * 0.76;
+          ctx.fillStyle = COLORS.tabletFill;
+          ctx.fillRect(tx, ty, tw, th);
+          ctx.fillStyle = COLORS.tabletInner;
+          ctx.fillRect(tx + 2, ty + 2, tw - 4, th * 0.36);
+          ctx.strokeStyle = COLORS.tabletBorder;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(tx + 0.9, ty + 0.9, tw - 1.8, th - 1.8);
+
+          ctx.fillStyle = COLORS.tabletRune;
+          const lineH = Math.max(1.3, tileSize * 0.058);
+          for (const frac of [0.32, 0.52, 0.72]) {
+            const inset = frac === 0.52 ? tw * 0.18 : tw * 0.24;
+            ctx.fillRect(tx + inset, ty + th * frac, tw - inset * 2, lineH);
+          }
+          continue;
+        }
+
         const stelePadX = tileSize * 0.18;
         const stelePadY = tileSize * 0.12;
         const sx = entity.position.x * tileSize + stelePadX;
@@ -653,6 +784,25 @@ export class CanvasRenderer {
           : COLORS.hpPlayerLow;
 
     this.drawMiniHpBar(p.x, p.y, tileSize, playerHpRatio, playerHpColor);
+
+    // 5.5. Huy hiệu nhỏ đếm lượt còn lại của Bẫy Cổ Ngữ góc trên-phải ô bẫy (hiển thị rõ kể cả khi người chơi đang đứng trên ô bẫy)
+    if (trap && trap.roomId === roomId) {
+      const badgeSize = Math.max(10, Math.round(tileSize * 0.34));
+      const bx = (trap.position.x + 1) * tileSize - badgeSize - 1;
+      const by = trap.position.y * tileSize + 1;
+      ctx.save();
+      ctx.fillStyle = COLORS.runeTrapCountBg;
+      ctx.fillRect(bx, by, badgeSize, badgeSize);
+      ctx.strokeStyle = COLORS.runeTrapBorder;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, badgeSize - 1, badgeSize - 1);
+      ctx.fillStyle = COLORS.runeTrapCountText;
+      ctx.font = `700 ${Math.max(8, Math.round(badgeSize * 0.78))}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(trap.remainingTurns), bx + badgeSize / 2, by + badgeSize / 2 + 0.5);
+      ctx.restore();
+    }
 
     // 6. Vẽ hiệu ứng phản hồi chiến đấu (Hit Flash ~150ms & Floating Text ~700ms)
     this.drawEffects(now, tileSize);

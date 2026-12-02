@@ -74,7 +74,8 @@ def assert_canvas_rendered(page: Page, label: str) -> None:
             if (!ctx || rect.width <= 0 || rect.height <= 0) {
                 return { ok: false, reason: 'zero-size canvas or missing 2d ctx' };
             }
-            const gridSize = window.__veil?.state?.currentRoomId === 'room_abandoned_border' ? 10 : 8;
+            const roomId = window.__veil?.state?.currentRoomId;
+            const gridSize = (roomId === 'room_abandoned_border' || roomId === 'room_outer_ruins') ? 10 : 8;
             const w = canvas.width;
             const h = canvas.height;
             const data = ctx.getImageData(0, 0, w, h).data;
@@ -101,7 +102,7 @@ BORDER_LAYOUT_10X10 = [
     "#........#",
     "#..X..X..#",
     "#........#",
-    "D....X...#",
+    "D....X...D",
     "#........#",
     "#..X.....#",
     "#.....XX.#",
@@ -109,22 +110,64 @@ BORDER_LAYOUT_10X10 = [
     "##########",
 ]
 
+OUTER_RUINS_LAYOUT_10X10 = [
+    "##########",
+    "#........#",
+    "#..X..X..#",
+    "#........#",
+    "D........#",
+    "#........#",
+    "#..X..X..#",
+    "#........#",
+    "#.....X..#",
+    "##########",
+]
 
-def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) -> None:
-    """Take one deterministic turn in room_abandoned_border (heal, fight adjacent hostile, or BFS move)."""
+
+def _try_use_heal_item(page: Page, st: dict[str, object]) -> bool:
+    """Use a healing ration/tonic/salve from inventory if available."""
+    inv: list[str] = list(st["inventory"])  # type: ignore[arg-type]
+    candidates = [
+        ("border_ration_pack", "Gói Lương Khô"),
+        ("imperial_salve", "Cao Dược"),
+        ("healing_tonic", "Bình Thuốc Hồi Phục"),
+        ("warm_bread", "Ổ Bánh Mì Nóng"),
+    ]
+    for item_id, label_hint in candidates:
+        if item_id not in inv:
+            continue
+        use_btn = page.locator(f"#btn-use-{item_id}")
+        if use_btn.is_visible() and use_btn.is_enabled():
+            use_btn.click()
+            return True
+        chip = page.locator("#inventory-list .inventory-chip", has_text=label_hint).first
+        if chip.is_visible():
+            chip.click()
+            if use_btn.is_visible() and use_btn.is_enabled():
+                use_btn.click()
+                return True
+            if use_btn.is_visible():
+                chip.click()
+    return False
+
+
+def step_in_10x10_room_toward(
+    page: Page,
+    room_id: str,
+    layout: list[str],
+    target_x: int,
+    target_y: int,
+    *,
+    allow_object_goal: bool = False,
+) -> None:
+    """Take one deterministic turn in a 10x10 room (heal, fight adjacent hostile, or BFS move)."""
     st = page.evaluate("() => window.__veil.state")
     player = st["player"]
     px, py = player["position"]["x"], player["position"]["y"]
 
-    if player["hp"] <= int(player["maxHp"] * 0.5) and "border_ration_pack" in st["inventory"]:
-        # Click border_ration_pack chip and use it
-        chip = page.locator("#inventory-list .inventory-chip", has_text="Gói Lương Khô").first
-        if chip.is_visible():
-            chip.click()
-            use_btn = page.locator("#btn-use-border_ration_pack")
-            if use_btn.is_visible() and use_btn.is_enabled():
-                use_btn.click()
-                return
+    if player["hp"] <= int(player["maxHp"] * 0.62):
+        if _try_use_heal_item(page, st):
+            return
 
     dirs = [
         ("ArrowUp", 0, -1),
@@ -133,8 +176,17 @@ def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) ->
         ("ArrowRight", 1, 0),
     ]
     entities = [
-        e for e in st["entities"] if e["roomId"] == "room_abandoned_border" and e["hp"] > 0
+        e for e in st["entities"] if e["roomId"] == room_id and e["hp"] > 0
     ]
+
+    def is_hostile(ent: dict[str, object]) -> bool:
+        if ent.get("isInteractableObject"):
+            return False
+        return bool(
+            ent["faction"] in ("outlaw_deserter", "ruin_sentinel")
+            or (ent["faction"] == "sanctum_agent" and st["filterChoice"] == "BREAK")
+            or ent.get("provoked")
+        )
 
     for key, dx, dy in dirs:
         nx, ny = px + dx, py + dy
@@ -144,8 +196,7 @@ def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) ->
                 for e in entities
                 if e["position"]["x"] == nx
                 and e["position"]["y"] == ny
-                and not e.get("isInteractableObject")
-                and (e["faction"] == "outlaw_deserter" or e.get("provoked"))
+                and is_hostile(e)
             ),
             None,
         )
@@ -153,10 +204,10 @@ def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) ->
             page.keyboard.press(key)
             return
 
-    blocked_objects = {
+    blocked_tiles = {
         (e["position"]["x"], e["position"]["y"])
         for e in entities
-        if e.get("isInteractableObject")
+        if not is_hostile(e)
     }
     goal = (target_x, target_y)
     visited = {(px, py)}
@@ -165,12 +216,12 @@ def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) ->
         nx, ny = px + dx, py + dy
         if not (0 <= nx < 10 and 0 <= ny < 10):
             continue
-        ch = BORDER_LAYOUT_10X10[ny][nx]
+        ch = layout[ny][nx]
         if (nx, ny) != goal and ch != ".":
             continue
         if (nx, ny) == goal and ch not in (".", "D"):
             continue
-        if (nx, ny) in blocked_objects:
+        if (nx, ny) in blocked_tiles and not (allow_object_goal and (nx, ny) == goal):
             continue
         visited.add((nx, ny))
         queue.append((nx, ny, key))
@@ -184,17 +235,34 @@ def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) ->
             nx, ny = cx + dx, cy + dy
             if (nx, ny) in visited or not (0 <= nx < 10 and 0 <= ny < 10):
                 continue
-            ch = BORDER_LAYOUT_10X10[ny][nx]
+            ch = layout[ny][nx]
             if (nx, ny) != goal and ch != ".":
                 continue
             if (nx, ny) == goal and ch not in (".", "D"):
                 continue
-            if (nx, ny) in blocked_objects:
+            if (nx, ny) in blocked_tiles and not (allow_object_goal and (nx, ny) == goal):
                 continue
             visited.add((nx, ny))
             queue.append((nx, ny, first_key))
 
     page.click("#btn-wait")
+
+
+def step_in_abandoned_border_toward(page: Page, target_x: int, target_y: int) -> None:
+    step_in_10x10_room_toward(page, "room_abandoned_border", BORDER_LAYOUT_10X10, target_x, target_y)
+
+
+def step_in_outer_ruins_toward(
+    page: Page, target_x: int, target_y: int, *, allow_object_goal: bool = False
+) -> None:
+    step_in_10x10_room_toward(
+        page,
+        "room_outer_ruins",
+        OUTER_RUINS_LAYOUT_10X10,
+        target_x,
+        target_y,
+        allow_object_goal=allow_object_goal,
+    )
 
 
 def zero_turn_snapshot(page: Page) -> dict[str, object]:
@@ -291,42 +359,45 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
                     raise AssertionError(f"Plain production URL browser errors: {guard_errors}")
                 ctx_guard.close()
 
-            # --- 1. Desktop (1280x800): Build -> Illusion -> Glitch -> BREAK -> Escorted Room 3 -> Room 4 Tribunal -> SOVEREIGN_PACT (1/4) ---
+            # --- 1. Desktop (1280x800): Build 4x4 (beastkin+runecaster) -> INSPECT_RELIC -> Prologue -> 7B (act2Unlocked) -> court_hall -> outer_ruins (Rune Trap + Tablet Deep Read) -> Act 2 SOVEREIGN_PACT (1/4, 1/16) ---
             ctx_desktop = browser.new_context(viewport={"width": 1280, "height": 800})
             page = ctx_desktop.new_page()
             errors_desktop = open_app(page, qa_url)
 
             assert page.evaluate("() => window.__veil.scene") == "build"
             phase_tag = page.locator("#build-screen .phase-tag").inner_text().strip()
-            assert phase_tag == "v0.5 · 8×8", f"Expected 'v0.5 · 8×8', got '{phase_tag}'"
+            assert phase_tag == "v0.6A · 8×8", f"Expected 'v0.6A · 8×8', got '{phase_tag}'"
 
-            # Verify Meta-Codex 0/4 & 0/9 initial state without spoiling locked ending names
+            # Verify Meta-Codex 0/4 & 0/16 initial state without spoiling locked ending names
             codex_title = page.locator("#codex-title").inner_text().strip()
             codex_builds = page.locator("#codex-builds").inner_text().strip()
             codex_text = page.locator("#codex-list").inner_text()
             assert codex_title == "HỒ SƠ KẾT CỤC (0/4)", f"Unexpected codex title: '{codex_title}'"
-            assert codex_builds == "Build đã vượt màn: 0/9", f"Unexpected codex builds: '{codex_builds}'"
+            assert codex_builds == "Build đã vượt màn: 0/16", f"Unexpected codex builds: '{codex_builds}'"
             assert codex_text.count("??? — Chưa mở khóa") == 4, f"Expected 4 locked chips, got: '{codex_text}'"
             for secret in ("Lưỡi Gươm", "Kẻ Phá Luật", "Người Xé Màn Sương", "Khế Ước Ngang Hàng"):
                 assert secret not in codex_text, f"Locked codex spoiled '{secret}': {codex_text}"
-            assert page.locator("#build-completed-badge").is_hidden(), "Initial 0/9 build must hide #build-completed-badge"
+            assert page.locator("#build-completed-badge").is_hidden(), "Initial 0/16 build must hide #build-completed-badge"
 
-            page.click('button[data-race-id="dark_elf"]')
-            page.click('button[data-class-id="spellblade"]')
+            assert page.locator("#build-race-list .build-card").count() == 4, "Expected 4 race cards"
+            assert page.locator("#build-class-list .build-card").count() == 4, "Expected 4 class cards"
+
+            # Select new v0.6A Build: beastkin + runecaster (HP 105, ATK 16)
+            page.click('button[data-race-id="beastkin"]')
+            page.click('button[data-class-id="runecaster"]')
             summary = page.locator("#build-summary-stats").inner_text().strip()
-            assert summary == "HP 85 · ATK 20", f"Expected 'HP 85 · ATK 20', got '{summary}'"
+            assert summary == "HP 105 · ATK 16", f"Expected 'HP 105 · ATK 16', got '{summary}'"
             assert_no_horizontal_overflow(page, "build-desktop")
             s1 = EVIDENCE_DIR / "01-build-desktop.png"
             page.screenshot(path=str(s1), full_page=True)
             shots.append(s1.name)
 
-            # Switch to default human + brawler and start run
-            page.click('button[data-race-id="human"]')
-            page.click('button[data-class-id="brawler"]')
+            # Start run with beastkin + runecaster
             page.click("#btn-build-start")
             page.wait_for_function("() => window.__veil.scene === 'play'")
             assert page.locator("#btn-debug-lucidity").is_visible(), "#btn-debug-lucidity must be visible with ?qa=1"
-            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.5 · 8×8"
+            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 8×8"
+            assert page.locator("#build-hud").inner_text().strip() == "Thú Nhân · Cổ Ngữ Sư"
 
             # Verify >=32px Mute button toggle & StorageService localStorage sync
             audio_btn = page.locator("#btn-toggle-audio")
@@ -357,6 +428,24 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
                 "Dormant world_relic button must be visible and disabled while UNDECIDED"
             )
             assert relic_btn_dormant.inner_text().strip() == "Chưa thức tỉnh"
+
+            # Verify runecaster INSPECT_RELIC (+5 Tỉnh táo · 0 lượt) while UNDECIDED
+            inspect_relic_btn = page.locator("#btn-inspect-relic")
+            assert inspect_relic_btn.is_visible() and inspect_relic_btn.is_enabled(), (
+                "Expected #btn-inspect-relic visible for runecaster while UNDECIDED"
+            )
+            assert inspect_relic_btn.inner_text().strip() == "Khảo sát (+5 Tỉnh táo · 0 lượt)"
+            snap_before_inspect_relic = zero_turn_snapshot(page)
+            inspect_relic_btn.click()
+            assert zero_turn_snapshot(page) == snap_before_inspect_relic, (
+                "INSPECT_RELIC must consume 0 turns"
+            )
+            assert page.evaluate("() => window.__veil.state.lucidity") == 5, (
+                "INSPECT_RELIC must grant +5 lucidity"
+            )
+            assert page.locator("#btn-inspect-relic").count() == 0, (
+                "#btn-inspect-relic must hide after 1-time inspection"
+            )
             inv_chip.click()
 
             assert_canvas_rendered(page, "outpost-illusion-desktop")
@@ -365,7 +454,7 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page.screenshot(path=str(s3), full_page=True)
             shots.append(s3.name)
 
-            # Raise lucidity to 30 -> Glitch mode
+            # Raise lucidity to 35 -> Glitch mode
             page.click("#btn-debug-lucidity")
             page.click("#btn-debug-lucidity")
             page.wait_for_function("() => window.__veil.mode === 'glitch'")
@@ -383,7 +472,7 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page.screenshot(path=str(s7), full_page=True)
             shots.append(s7.name)
 
-            # Choose BREAK -> Truth mode + verify Lăng Kính Thực Tại (keep intact for SOVEREIGN_PACT) + inspect patrol_01
+            # Choose BREAK -> Truth mode + verify Lăng Kính Thực Tại + inspect patrol_01
             page.click("#btn-choose-break")
             page.wait_for_function("() => window.__veil.scene === 'play' && window.__veil.mode === 'truth'")
             assert page.locator(".game-shell").get_attribute("data-mode") == "truth"
@@ -470,6 +559,17 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert_canvas_rendered(page, "market-street-hub-desktop")
             assert_no_horizontal_overflow(page, "market-street-hub-desktop")
 
+            # Verify QA-1 ENVOY warning label on world_relic without activating it
+            envoy_relic_chip = page.locator("#inventory-list .inventory-chip", has_text="Lăng Kính Thực Tại").first
+            envoy_relic_chip.click()
+            assert (
+                page.locator("#btn-use-world_relic").inner_text().strip()
+                == "Kích hoạt (+5 ATK, +15 Max HP, +30 HP · Mất quy chế Đặc sứ)"
+            )
+            assert "Lưu ý Đặc sứ: Dùng Lăng Kính sẽ hủy vật chứng trước Thượng đỉnh và hạ quy chế về Công dân." in page.locator("#item-detail").inner_text()
+            assert_no_horizontal_overflow(page, "envoy-relic-warning-desktop")
+            envoy_relic_chip.click()
+
             # Verify West gate (0,3) TRIBUNAL_CONCLUDED lock does not consume a turn
             snap_before_west_hub = zero_turn_snapshot(page)
             page.keyboard.press("ArrowLeft")
@@ -479,9 +579,17 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
                 in page.locator("#combat-log").inner_text()
             )
 
-            # Walk East to (6,3) and bump East expedition gate (7,3) before briefing -> EXPEDITION_UNBRIEFED (no turn lost)
-            for _ in range(5):
-                page.keyboard.press("ArrowRight")
+            # Verify North gate (3,0) COURT_HALL_LOCKED before act2Unlocked does not consume a turn
+            for key in ("ArrowUp", "ArrowUp", "ArrowRight", "ArrowRight"):
+                page.keyboard.press(key)
+            snap_before_court_lock = zero_turn_snapshot(page)
+            page.keyboard.press("ArrowUp")
+            assert zero_turn_snapshot(page) == snap_before_court_lock
+            assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_market_street"
+
+            # Walk (3,1) -> (5,1) -> (5,3) -> (6,3) and bump East gate (7,3) before briefing -> EXPEDITION_UNBRIEFED (0 turns)
+            for key in ("ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowRight"):
+                page.keyboard.press(key)
             snap_before_east_hub = zero_turn_snapshot(page)
             page.keyboard.press("ArrowRight")
             assert zero_turn_snapshot(page) == snap_before_east_hub
@@ -509,12 +617,13 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page.screenshot(path=str(s10), full_page=True)
             shots.append(s10.name)
 
-            # Buy border_ration_pack (-15 Bạc -> 25 Bạc, 2/6 inventory), then close Hub menu
+            # Buy 2x border_ration_pack (-30 Bạc -> 10 Bạc, 3/6 inventory), then close Hub menu
             page.click("#btn-hub-buy")
             page.wait_for_function("() => window.__veil.state.silver === 25")
-            assert page.locator("#inventory-title").inner_text().strip() == "HÀNH TRANG (2/6) · 25 Bạc"
-            assert page.evaluate("() => window.__veil.state.inventory.includes('border_ration_pack')") is True
-            assert "Thợ Rèn Trưởng Người Lùn · 25 Bạc" in page.locator("#hub-service-title").inner_text()
+            page.click("#btn-hub-buy")
+            page.wait_for_function("() => window.__veil.state.silver === 10")
+            assert page.locator("#inventory-title").inner_text().strip() == "HÀNH TRANG (3/6) · 10 Bạc"
+            assert "Thợ Rèn Trưởng Người Lùn · 10 Bạc" in page.locator("#hub-service-title").inner_text()
 
             page.click("#btn-hub-close")
             page.wait_for_function("() => window.__veil.scene === 'play'")
@@ -522,7 +631,7 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert page.locator("#hub-service-panel").is_hidden()
             assert page.locator("#dpad-panel").is_visible()
 
-            # Walk from (4,4) -> (4,3) -> East gate (7,3) -> enter room_abandoned_border (10x10)!
+            # Walk from (4,4) -> (4,3) -> East gate (7,3) -> enter room_abandoned_border (v0.6A · 10×10)!
             for key in ("ArrowUp", "ArrowRight", "ArrowRight", "ArrowRight"):
                 page.keyboard.press(key)
             page.wait_for_function(
@@ -530,14 +639,14 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             )
             page.wait_for_function("() => window.scrollY <= 1", timeout=5000)
             assert page.locator("#room-name").inner_text().strip() == "Biên Trấn Bỏ Hoang"
-            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.5 · 10×10", (
-                f"Expected 'v0.5 · 10×10', got '{page.locator('#gameplay-view .phase-tag').inner_text().strip()}'"
+            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 10×10", (
+                f"Expected 'v0.6A · 10×10', got '{page.locator('#gameplay-view .phase-tag').inner_text().strip()}'"
             )
             assert page.locator("#legend-object").is_visible(), "Expected #legend-object visible in room_abandoned_border"
             assert_canvas_rendered(page, "abandoned-border-10x10-desktop")
             assert_no_horizontal_overflow(page, "abandoned-border-10x10-desktop")
 
-            # 1-tap inspect border_stele_200 at (3,4) from spawn (1,4) -> hides HP/ATK and shows stele status
+            # 1-tap inspect border_stele_200 at (3,4) -> hides HP/ATK and shows stele status
             stele_pt = page.evaluate(
                 """() => {
                     const s = window.__veil.state.entities.find(e => e.id === 'border_stele_200');
@@ -547,14 +656,8 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert stele_pt is not None, "Could not resolve border_stele_200 10x10 tileCenter"
             page.mouse.click(stele_pt["x"], stele_pt["y"])
             page.wait_for_function("() => window.__veil.inspectedEntityId === 'border_stele_200'")
-            stele_inspect_text = page.locator("#inspect-text").inner_text().strip()
-            stele_inspect_status = page.locator("#inspect-status").inner_text().strip()
-            assert stele_inspect_text == "Bia Ghi Án Biên Trấn Cũ", (
-                f"Stele inspect must hide HP/ATK and show exact name, got '{stele_inspect_text}'"
-            )
-            assert stele_inspect_status == "Vật thể khảo cổ — Bước chạm để đọc", (
-                f"Unexpected stele inspect status: '{stele_inspect_status}'"
-            )
+            assert page.locator("#inspect-text").inner_text().strip() == "Bia Ghi Án Biên Trấn Cũ"
+            assert page.locator("#inspect-status").inner_text().strip() == "Vật thể khảo cổ — Bước chạm để đọc"
             page.click("#btn-inspect-close")
 
             # Step to (2,4) and bump border_stele_200 at (3,4) -> 0 turns lost & OBJECT_INSPECTED verbatim in log
@@ -562,12 +665,8 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page.wait_for_function("() => window.__veil.state.player.position.x === 2")
             snap_before_stele = zero_turn_snapshot(page)
             page.keyboard.press("ArrowRight")
-            assert zero_turn_snapshot(page) == snap_before_stele, (
-                "Touching border_stele_200 must consume 0 turns (no entity movement/HP or guard state change)"
-            )
-            assert "Bia Ghi Án Biên Trấn Cũ:" in page.locator("#combat-log").inner_text(), (
-                "Expected Bia Ghi Án Biên Trấn Cũ inscription in #combat-log"
-            )
+            assert zero_turn_snapshot(page) == snap_before_stele
+            assert "Bia Ghi Án Biên Trấn Cũ:" in page.locator("#combat-log").inner_text()
             s11 = EVIDENCE_DIR / "11-abandoned-border-10x10-desktop.png"
             page.screenshot(path=str(s11), full_page=True)
             shots.append(s11.name)
@@ -585,83 +684,302 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
                 if page.evaluate("() => window.__veil.state.currentRoomId === 'room_market_street'"):
                     break
                 step_in_abandoned_border_toward(page, 0, 4)
-            assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_market_street", (
-                "West Gate (0,4) must return player to room_market_street"
-            )
-            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.5 · 8×8", (
-                "Returning to 8x8 Hub must restore phase-tag to 'v0.5 · 8×8'"
-            )
+            assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_market_street"
+            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 8×8"
 
-            # Walk from (6,3) -> (4,4) -> bump dwarf_smith_01 at (4,5) -> click #btn-hub-submit (+70 Bạc -> 95) -> SOVEREIGN_PACT 7B ending!
+            # Walk from (6,3) -> (4,4) -> bump dwarf_smith_01 at (4,5) -> submit shard (+70 Bạc -> 80) -> UNLOCKS ACT 2 (NOT ending!)
             for key in ("ArrowLeft", "ArrowLeft", "ArrowDown", "ArrowDown"):
                 page.keyboard.press(key)
             page.wait_for_function("() => window.__veil.scene === 'hub_service'")
             submit_btn = page.locator("#btn-hub-submit")
-            assert submit_btn.is_visible() and submit_btn.is_enabled(), (
-                "Expected #btn-hub-submit visible and enabled when holding shattered_relic_shard"
-            )
-            assert "Nộp vật chứng Mảnh Báu Vật — +70 Bạc" in submit_btn.inner_text(), (
-                f"Unexpected #btn-hub-submit label: '{submit_btn.inner_text()}'"
-            )
+            assert submit_btn.is_visible() and submit_btn.is_enabled()
+            assert "Nộp vật chứng Mảnh Báu Vật — +70 Bạc" in submit_btn.inner_text()
             submit_btn.click()
 
-            page.wait_for_function("() => window.__veil.scene === 'ending'")
-            assert page.evaluate("() => window.__veil.state.silver") == 95, (
-                f"Expected silver 95 (40 - 15 + 70), got {page.evaluate('() => window.__veil.state.silver')}"
+            page.wait_for_function("() => window.__veil.scene === 'play' && window.__veil.state.act2Unlocked === true")
+            assert page.evaluate("() => window.__veil.state.endingId") is None, (
+                "Phase 8A regression: submitting shattered_relic_shard must unlock Act 2 instead of ending the game"
             )
+            assert page.evaluate("() => window.__veil.state.silver") == 80
+            assert "Sảnh Pháp Chế" in page.locator("#combat-log").inner_text()
+
+            # Rest & top up rations at dwarf_smith_01 before entering Act 2
+            page.keyboard.press("ArrowDown")
+            page.wait_for_function("() => window.__veil.scene === 'hub_service'")
+            if page.locator("#btn-hub-rest").is_enabled():
+                page.click("#btn-hub-rest")
+            while (
+                page.evaluate("() => window.__veil.state.inventory.length < 5 && window.__veil.state.silver >= 15")
+            ):
+                page.click("#btn-hub-buy")
+            page.click("#btn-hub-close")
+            page.wait_for_function("() => window.__veil.scene === 'play'")
+
+            # Walk (4,4) -> (5,4) -> (5,1) -> (3,1) -> North gate (3,0) -> enter room_court_hall!
+            for key in ("ArrowRight", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowUp"):
+                page.keyboard.press(key)
+            page.wait_for_function(
+                "() => window.__veil.scene === 'play' && window.__veil.state.currentRoomId === 'room_court_hall'"
+            )
+            page.wait_for_function("() => window.scrollY <= 1", timeout=5000)
+            assert page.locator("#room-name").inner_text().strip() == "Sảnh Pháp Chế Nội Thành"
+            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 8×8"
+            assert page.locator("#legend-object").is_visible()
+            assert_canvas_rendered(page, "court-hall-desktop")
+            assert_no_horizontal_overflow(page, "court-hall-desktop")
+
+            # 1-tap inspect conscription_warrant at (5,4) with 0px layout shift
+            warrant_before_y = page.evaluate(
+                "() => document.querySelector('#log-section').getBoundingClientRect().top"
+            )
+            warrant_pt = page.evaluate(
+                """() => {
+                    const w = window.__veil.state.entities.find(e => e.id === 'conscription_warrant');
+                    return window.__veil.tileCenter(w.position.x, w.position.y);
+                }"""
+            )
+            assert warrant_pt is not None
+            page.mouse.click(warrant_pt["x"], warrant_pt["y"])
+            page.wait_for_function("() => window.__veil.inspectedEntityId === 'conscription_warrant'")
+            warrant_after_y = page.evaluate(
+                "() => document.querySelector('#log-section').getBoundingClientRect().top"
+            )
+            warrant_shift = abs(warrant_after_y - warrant_before_y)
+            assert warrant_shift <= 1.0, (
+                f"conscription_warrant inspect shift={warrant_shift:.2f}px (before={warrant_before_y}, after={warrant_after_y})"
+            )
+            assert page.locator("#inspect-text").inner_text().strip() == "Lệnh Thi Hành Án Sung Quân Số 412"
+            page.click("#btn-inspect-close")
+
+            # Walk (3,6) -> (4,6) -> (4,4) -> bump conscription_warrant at (5,4) -> 0 turns!
+            for key in ("ArrowRight", "ArrowUp", "ArrowUp"):
+                page.keyboard.press(key)
+            snap_before_warrant = zero_turn_snapshot(page)
+            page.keyboard.press("ArrowRight")
+            assert zero_turn_snapshot(page) == snap_before_warrant, (
+                "Reading conscription_warrant must consume 0 turns"
+            )
+            assert "Lệnh Thi Hành Án Sung Quân Số 412:" in page.locator("#combat-log").inner_text()
+
+            # Walk (4,4) -> (3,4) -> (3,2) -> talk to court_inquisitor_01 at (3,1)
+            for key in ("ArrowLeft", "ArrowUp", "ArrowUp", "ArrowUp"):
+                page.keyboard.press(key)
+            page.wait_for_function("() => window.__veil.scene === 'hub_service'")
+            assert page.locator("#btn-hub-close").is_visible()
+            assert page.locator("#btn-hub-buy").count() == 0, "court_inquisitor_01 must not offer BUY_RATION"
+            assert page.locator("#btn-hub-rest").count() == 0, "court_inquisitor_01 must not offer REST_HEAL"
+            assert page.locator("#btn-hub-submit-letter").count() == 0, (
+                "#btn-hub-submit-letter must not appear before collecting noble_patron_letter"
+            )
+            assert "Thượng đỉnh" in page.locator("#combat-log").inner_text()
+            assert_no_horizontal_overflow(page, "court-hall-inquisitor-desktop")
+            s12 = EVIDENCE_DIR / "12-court-hall-desktop.png"
+            page.screenshot(path=str(s12), full_page=True)
+            shots.append(s12.name)
+            page.click("#btn-hub-close")
+            page.wait_for_function("() => window.__veil.scene === 'play'")
+
+            # Exit South gate (3,7) -> room_market_street (3,1) -> East gate (7,3) -> room_abandoned_border -> East gate (9,4) -> room_outer_ruins!
+            for _ in range(5):
+                page.keyboard.press("ArrowDown")
+            page.wait_for_function("() => window.__veil.state.currentRoomId === 'room_market_street'")
+            for key in ("ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight"):
+                page.keyboard.press(key)
+            page.wait_for_function("() => window.__veil.state.currentRoomId === 'room_abandoned_border'")
+            for _ in range(45):
+                if page.evaluate("() => window.__veil.state.currentRoomId === 'room_outer_ruins'"):
+                    break
+                step_in_abandoned_border_toward(page, 9, 4)
+            assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_outer_ruins", (
+                "Failed to enter room_outer_ruins via East gate (9,4)"
+            )
+            assert page.locator("#room-name").inner_text().strip() == "Tàn Lũy Ngoại Giới"
+            assert page.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 10×10"
+            assert page.locator("#legend-object").is_visible()
+            assert_canvas_rendered(page, "outer-ruins-10x10-desktop")
+            assert_no_horizontal_overflow(page, "outer-ruins-10x10-desktop")
+
+            # Step East to (2,4) and WAIT -> place runecaster Rune Trap (4 turns, cyan glow + #legend-rune)
+            page.keyboard.press("ArrowRight")
+            page.click("#btn-wait")
+            assert page.evaluate("() => window.__veil.state.activeRuneTrap !== null") is True, (
+                "Expected runecaster WAIT to place activeRuneTrap"
+            )
+            assert page.evaluate("() => window.__veil.state.activeRuneTrap.remainingTurns") == 4
+            assert page.locator("#legend-rune").is_visible(), "Expected #legend-rune visible when Rune Trap is active"
+            s13 = EVIDENCE_DIR / "13-outer-ruins-rune-trap-desktop.png"
+            page.screenshot(path=str(s13), full_page=True)
+            shots.append(s13.name)
+
+            # Step West to (1,4) -> lure sanctum_hunter_01 onto Rune Trap at (2,4) -> triggers -14 DMG!
+            page.keyboard.press("ArrowLeft")
+            assert "[Bẫy Cổ Ngữ kích hoạt: Gây 14 sát thương" in page.locator("#combat-log").inner_text(), (
+                f"Expected Rune Trap detonation log, got: {page.locator('#combat-log').inner_text()}"
+            )
+
+            # Defeat sanctum_hunter_01 and collect dropped noble_patron_letter
+            for _ in range(45):
+                if page.evaluate("() => window.__veil.state.inventory.includes('noble_patron_letter')"):
+                    break
+                target = page.evaluate(
+                    """() => {
+                        const st = window.__veil.state;
+                        const drop = st.groundItems.find(
+                            i => i.roomId === 'room_outer_ruins' && i.itemId === 'noble_patron_letter'
+                        );
+                        if (drop) return drop.position;
+                        const hunter = st.entities.find(
+                            e => e.id === 'sanctum_hunter_01' && e.roomId === 'room_outer_ruins' && e.hp > 0
+                        );
+                        if (hunter) return hunter.position;
+                        return { x: 5, y: 4 };
+                    }"""
+                )
+                step_in_outer_ruins_toward(page, target["x"], target["y"])
+            assert page.evaluate("() => window.__veil.state.inventory.includes('noble_patron_letter')") is True, (
+                "Failed to collect noble_patron_letter in room_outer_ruins"
+            )
+
+            # Walk to (7,7) adjacent to ruin_rune_tablet (8,7) and bump it -> 0 turns & runecasterDeepRead in log!
+            for _ in range(55):
+                pos = page.evaluate("() => window.__veil.state.player.position")
+                if abs(pos["x"] - 8) + abs(pos["y"] - 7) == 1:
+                    break
+                step_in_outer_ruins_toward(page, 7, 7)
+            pos = page.evaluate("() => window.__veil.state.player.position")
+            assert abs(pos["x"] - 8) + abs(pos["y"] - 7) == 1, f"Did not reach tile adjacent to ruin_rune_tablet: {pos}"
+            bump_key = (
+                "ArrowRight" if pos["x"] == 7 else
+                "ArrowLeft" if pos["x"] == 9 else
+                "ArrowDown" if pos["y"] == 6 else
+                "ArrowUp"
+            )
+            snap_before_tablet = zero_turn_snapshot(page)
+            page.keyboard.press(bump_key)
+            assert zero_turn_snapshot(page) == snap_before_tablet, (
+                "Reading ruin_rune_tablet must consume 0 turns"
+            )
+            tablet_log = page.locator("#combat-log").inner_text()
+            assert "Phiến Đá Khắc Cổ Ngữ Ngoại Giới:" in tablet_log
+            assert "Cả bốn kẻ đều tin ba kẻ kia đã giấu riêng Báu Vật" in tablet_log, (
+                f"Expected runecaster deep read inscription in #combat-log: {tablet_log}"
+            )
+
+            # Return West: room_outer_ruins (0,4) -> room_abandoned_border (0,4) -> room_market_street (6,3) -> room_court_hall (3,0) -> court_inquisitor_01
+            for _ in range(55):
+                if page.evaluate("() => window.__veil.state.currentRoomId === 'room_abandoned_border'"):
+                    break
+                step_in_outer_ruins_toward(page, 0, 4)
+            assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_abandoned_border"
+            for _ in range(55):
+                if page.evaluate("() => window.__veil.state.currentRoomId === 'room_market_street'"):
+                    break
+                step_in_abandoned_border_toward(page, 0, 4)
+            assert page.evaluate("() => window.__veil.state.currentRoomId") == "room_market_street", (
+                "Failed to return to room_market_street: "
+                + str(
+                    page.evaluate(
+                        """() => ({
+                            room: window.__veil.state.currentRoomId,
+                            scene: window.__veil.scene,
+                            player: window.__veil.state.player,
+                            lastHubRoomId: window.__veil.state.lastHubRoomId,
+                            entities: window.__veil.state.entities
+                                .filter(e => e.roomId === window.__veil.state.currentRoomId && e.hp > 0)
+                                .map(e => ({ id: e.id, pos: e.position, hp: e.hp })),
+                        })"""
+                    )
+                )
+            )
+
+            # Walk (6,3) -> (5,3) -> (5,1) -> (3,1) -> (3,0) -> room_court_hall (3,6) -> (3,1) court_inquisitor_01
+            for key in (
+                "ArrowLeft", "ArrowUp", "ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowUp",
+                "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp", "ArrowUp",
+            ):
+                page.keyboard.press(key)
+            page.wait_for_function("() => window.__veil.scene === 'hub_service'")
+            submit_letter_btn = page.locator("#btn-hub-submit-letter")
+            assert submit_letter_btn.is_visible() and submit_letter_btn.is_enabled(), (
+                "Expected #btn-hub-submit-letter visible and enabled at court_inquisitor_01"
+            )
+            assert "Nộp mật thư cho Ban Chấp Pháp — +100 Bạc" in submit_letter_btn.inner_text(), (
+                f"Unexpected #btn-hub-submit-letter label: '{submit_letter_btn.inner_text()}'"
+            )
+            submit_letter_btn.click()
+
+            page.wait_for_function("() => window.__veil.scene === 'ending'")
             ending_panel_text = page.locator("#ending-panel").inner_text()
             assert "Kết cục 4: Khế Ước Ngang Hàng" in ending_panel_text, (
                 f"Expected 'Kết cục 4: Khế Ước Ngang Hàng' in #ending-panel, got: {ending_panel_text}"
             )
             assert (
-                "Mảnh Báu Vật Rạn Vỡ từ chu kỳ hai trăm năm trước được niêm phong làm vật chứng gửi thẳng tới Công Đường Pháp Chế."
+                "Dấu gia huy quý tộc cũ nằm cạnh dấu triện Hội Đồng Giám Viện được Ban Chấp Pháp niêm phong chuyển thẳng lên Thượng đỉnh."
                 in ending_panel_text
-            ), f"Expected v0.5.1 7B SOVEREIGN_PACT body in #ending-panel, got: {ending_panel_text}"
-            assert "HỒ SƠ KẾT CỤC (1/4)" in ending_panel_text, (
-                f"Expected 'HỒ SƠ KẾT CỤC (1/4)' in #ending-panel, got: {ending_panel_text}"
-            )
-            assert "Build đã vượt màn: 1/9" in ending_panel_text, (
-                f"Expected 'Build đã vượt màn: 1/9' in #ending-panel, got: {ending_panel_text}"
+            ), f"Expected v0.6A Act 2 SOVEREIGN_PACT body in #ending-panel, got: {ending_panel_text}"
+            assert "HỒ SƠ KẾT CỤC (1/4)" in ending_panel_text
+            assert "Build đã vượt màn: 1/16" in ending_panel_text, (
+                f"Expected 'Build đã vượt màn: 1/16' in #ending-panel, got: {ending_panel_text}"
             )
             ending_build_cls = page.locator("#btn-ending-build").get_attribute("class") or ""
             ending_reset_cls = page.locator("#btn-ending-reset").get_attribute("class") or ""
-            assert "action-accent" in ending_build_cls and "action-accent" not in ending_reset_cls, (
-                f"Expected #btn-ending-build to be primary action-accent CTA, got build='{ending_build_cls}', reset='{ending_reset_cls}'"
-            )
-            assert_no_horizontal_overflow(page, "sovereign-pact-7b-ending-desktop")
-            s12 = EVIDENCE_DIR / "12-sovereign-pact-7b-ending.png"
-            page.screenshot(path=str(s12), full_page=True)
-            shots.append(s12.name)
+            assert "action-accent" in ending_build_cls and "action-accent" not in ending_reset_cls
+            assert_no_horizontal_overflow(page, "act2-sovereign-pact-ending-desktop")
+            s14 = EVIDENCE_DIR / "14-act2-sovereign-pact-ending.png"
+            page.screenshot(path=str(s14), full_page=True)
+            shots.append(s14.name)
 
             page.click("#btn-ending-build")
             page.wait_for_function("() => window.__veil.scene === 'build'")
             assert page.locator("#codex-title").inner_text().strip() == "HỒ SƠ KẾT CỤC (1/4)"
-            assert page.locator("#codex-builds").inner_text().strip() == "Build đã vượt màn: 1/9"
+            assert page.locator("#codex-builds").inner_text().strip() == "Build đã vượt màn: 1/16"
             unlocked_codex = page.locator("#codex-list").inner_text()
-            assert "✓ Khế Ước Ngang Hàng" in unlocked_codex, (
-                f"Expected unlocked SOVEREIGN_PACT in codex: {unlocked_codex}"
-            )
+            assert "✓ Khế Ước Ngang Hàng" in unlocked_codex
             assert unlocked_codex.count("??? — Chưa mở khóa") == 3
             assert page.locator("#build-completed-badge").is_visible(), (
-                "Completed human:brawler build must show #build-completed-badge on #build-screen"
+                "Completed beastkin:runecaster build must show #build-completed-badge on #build-screen"
             )
             assert page.locator("#build-completed-badge").inner_text().strip() == "✓ Đã vượt màn"
             page.click('button[data-race-id="dark_elf"]')
             assert page.locator("#build-completed-badge").is_hidden(), (
-                "Uncompleted dark_elf:brawler build must hide #build-completed-badge"
+                "Uncompleted dark_elf:runecaster build must hide #build-completed-badge"
             )
 
             if errors_desktop:
                 raise AssertionError(f"Desktop browser errors: {errors_desktop}")
             ctx_desktop.close()
 
-            # --- 2. Mobile SE (375x667): Build Screen + Sticky Footer + 0px-Shift 1-Tap Inspect ---
+            # --- 2. Mobile SE (375x667): 2x2 Build 4x4 + Sticky Footer + 0px-Shift Inspect + BUG-02 4-Pill HUD + Act 2 Full Flow ---
             ctx_se = browser.new_context(viewport={"width": 375, "height": 667})
             page_se = ctx_se.new_page()
             errors_se = open_app(page_se, qa_url)
 
             assert_no_horizontal_overflow(page_se, "build-mobile-375")
             assert page_se.locator("#codex-panel").is_visible(), "#codex-panel must be visible on 375x667"
+            assert page_se.locator("#codex-builds").inner_text().strip() == "Build đã vượt màn: 0/16"
+
+            # Verify compact 2x2 grid layout for both Race (4) and Class (4) groups on 375x667
+            grid_2x2_ok = page_se.evaluate(
+                """() => {
+                    const check = (sel) => {
+                        const cards = Array.from(document.querySelectorAll(sel));
+                        if (cards.length !== 4) return false;
+                        const r0 = cards[0].getBoundingClientRect();
+                        const r1 = cards[1].getBoundingClientRect();
+                        const r2 = cards[2].getBoundingClientRect();
+                        const r3 = cards[3].getBoundingClientRect();
+                        return (
+                            Math.abs(r0.top - r1.top) <= 2 &&
+                            r1.left > r0.left + 80 &&
+                            Math.abs(r2.top - r3.top) <= 2 &&
+                            r3.left > r2.left + 80
+                        );
+                    };
+                    return check('#build-race-list .build-card') && check('#build-class-list .build-card');
+                }"""
+            )
+            assert grid_2x2_ok, "Expected compact 2x2 grid per group for 4 Races x 4 Classes on 375x667"
+
             start_bottom_se = page_se.evaluate(
                 "() => document.querySelector('#btn-build-start').getBoundingClientRect().bottom"
             )
@@ -672,17 +990,17 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page_se.screenshot(path=str(s2), full_page=False)
             shots.append(s2.name)
 
-            # Verify scrolling to bottom of Build Screen never hides 3rd class card under sticky footer
+            # Verify scrolling to bottom of Build Screen never hides 4th class card (runecaster) under sticky footer
             page_se.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
             overlap_ok = page_se.evaluate(
                 """() => {
-                    const card = document.querySelector('button[data-class-id="spellblade"]');
+                    const card = document.querySelector('button[data-class-id="runecaster"]');
                     const footer = document.querySelector('.build-footer');
                     if (!card || !footer) return false;
                     return card.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top + 2;
                 }"""
             )
-            assert overlap_ok, "Last class card (spellblade) overlapped sticky .build-footer on 375x667"
+            assert overlap_ok, "Last class card (runecaster) overlapped sticky .build-footer on 375x667"
 
             page_se.click("#btn-build-start")
             page_se.wait_for_function("() => window.__veil.scene === 'play'")
@@ -800,31 +1118,19 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
                     };
                 }"""
             )
-            assert worst_case_hud["riposteText"] == "Phản Công +10", (
-                f"BUG-02 setup: expected Phản Công +10, got {worst_case_hud}"
-            )
-            assert "(+15)" in worst_case_hud["lucidityText"], (
-                f"BUG-02 setup: expected (+15) pulse in #lucidity-hud, got {worst_case_hud}"
-            )
-            assert worst_case_hud["veilText"] == "Màn Che: Nhiễu", (
-                f"BUG-02 setup: expected 'Màn Che: Nhiễu', got {worst_case_hud}"
-            )
-            assert abs(worst_case_hud["rowHeight"] - hud_h_before) <= 2.0, (
-                f"BUG-02 regression: secondary HUD broke 1-line height on 375x667: {worst_case_hud}"
-            )
-            assert worst_case_hud["rowScrollWidth"] <= worst_case_hud["rowClientWidth"] + 1, (
-                f"BUG-02 regression: #hud-row-secondary overflowed on 375x667: {worst_case_hud}"
-            )
-            assert worst_case_hud["veilScrollWidth"] <= worst_case_hud["veilClientWidth"] + 1, (
-                f"BUG-02 regression: #veil-status text clipped on 375x667: {worst_case_hud}"
-            )
+            assert worst_case_hud["riposteText"] == "Phản Công +10"
+            assert "(+15)" in worst_case_hud["lucidityText"]
+            assert worst_case_hud["veilText"] == "Màn Che: Nhiễu"
+            assert abs(worst_case_hud["rowHeight"] - hud_h_before) <= 2.0
+            assert worst_case_hud["rowScrollWidth"] <= worst_case_hud["rowClientWidth"] + 1
+            assert worst_case_hud["veilScrollWidth"] <= worst_case_hud["veilClientWidth"] + 1
             assert_no_horizontal_overflow(page_se, "riposte-pulse-glitch-mobile-375")
 
-            # Also verify Mobile SE (375x667) #hub-service-panel AND room_abandoned_border (10x10) with 0px overflow & <=1px stele inspect shift
+            # Full Mobile SE (375x667) Act 2 flow with beastkin + runecaster -> Hub -> Border -> Court Hall -> Outer Ruins (10x10 + Rune Trap + Tablet 0px-shift) -> Ending
             page_se.click("#btn-header-build")
             page_se.wait_for_function("() => window.__veil.scene === 'build'")
-            page_se.click('button[data-race-id="human"]')
-            page_se.click('button[data-class-id="brawler"]')
+            page_se.click('button[data-race-id="beastkin"]')
+            page_se.click('button[data-class-id="runecaster"]')
             page_se.click("#btn-build-start")
             page_se.wait_for_function("() => window.__veil.scene === 'play'")
             for _ in range(5):
@@ -852,17 +1158,27 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             page_se.wait_for_function(
                 "() => window.__veil.scene === 'play' && window.__veil.state.currentRoomId === 'room_market_street'"
             )
+
+            # Verify QA-1 long ENVOY world_relic button wraps with 0px horizontal overflow on 375x667!
+            relic_chip_se = page_se.locator("#inventory-list .inventory-chip", has_text="Lăng Kính Thực Tại").first
+            relic_chip_se.click()
+            assert "Mất quy chế Đặc sứ" in page_se.locator("#btn-use-world_relic").inner_text()
+            assert_no_horizontal_overflow(page_se, "envoy-relic-warning-mobile-375")
+            relic_chip_se.click()
+
             # Walk from (1,3) -> (1,4) -> (4,4) -> bump dwarf_smith_01 at (4,5)
             for key in ("ArrowDown", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowDown"):
                 page_se.keyboard.press(key)
             page_se.wait_for_function("() => window.__veil.scene === 'hub_service'")
             assert page_se.locator("#hub-service-panel").is_visible()
             assert_no_horizontal_overflow(page_se, "hub-service-mobile-375")
-            s13 = EVIDENCE_DIR / "13-hub-service-mobile-375.png"
-            page_se.screenshot(path=str(s13), full_page=False)
-            shots.append(s13.name)
+            s15 = EVIDENCE_DIR / "15-hub-service-mobile-375.png"
+            page_se.screenshot(path=str(s15), full_page=False)
+            shots.append(s15.name)
 
-            # Close Hub menu -> BUG-05 smooth scroll back to top -> walk East gate (7,3) -> room_abandoned_border (v0.5 · 10×10)
+            # Buy 2 rations, close Hub -> BUG-05 smooth scroll -> enter room_abandoned_border (v0.6A · 10×10)
+            page_se.click("#btn-hub-buy")
+            page_se.click("#btn-hub-buy")
             page_se.click("#btn-hub-close")
             page_se.wait_for_function("() => window.__veil.scene === 'play'")
             page_se.wait_for_function("() => window.scrollY <= 1", timeout=5000)
@@ -872,7 +1188,7 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
                 "() => window.__veil.scene === 'play' && window.__veil.state.currentRoomId === 'room_abandoned_border'"
             )
             page_se.wait_for_function("() => window.scrollY <= 1", timeout=5000)
-            assert page_se.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.5 · 10×10"
+            assert page_se.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 10×10"
             canvas_w_border_se = page_se.evaluate(
                 "() => document.querySelector('#game-canvas').getBoundingClientRect().width"
             )
@@ -882,31 +1198,88 @@ def run_qa(base_url: str, *, check_prod_guard: bool = True) -> list[str]:
             assert_canvas_rendered(page_se, "abandoned-border-10x10-mobile-375")
             assert_no_horizontal_overflow(page_se, "abandoned-border-10x10-mobile-375")
 
-            # Verify 0px layout shift on #log-section when tapping border_stele_200 on 375x667
-            border_before_y = page_se.evaluate(
-                "() => document.querySelector('#log-section').getBoundingClientRect().top"
-            )
-            stele_pt_se = page_se.evaluate(
+            # Collect shard, return to Hub, submit shard -> unlock Act 2 -> rest/buy -> enter room_outer_ruins (v0.6A · 10×10)!
+            for _ in range(60):
+                if page_se.evaluate("() => window.__veil.state.inventory.includes('shattered_relic_shard')"):
+                    break
+                step_in_abandoned_border_toward(page_se, 8, 8)
+            for _ in range(60):
+                if page_se.evaluate("() => window.__veil.state.currentRoomId === 'room_market_street'"):
+                    break
+                step_in_abandoned_border_toward(page_se, 0, 4)
+            for key in ("ArrowLeft", "ArrowLeft", "ArrowDown", "ArrowDown"):
+                page_se.keyboard.press(key)
+            page_se.wait_for_function("() => window.__veil.scene === 'hub_service'")
+            page_se.click("#btn-hub-submit")
+            page_se.wait_for_function("() => window.__veil.scene === 'play' && window.__veil.state.act2Unlocked === true")
+
+            # Rest & refill rations, then head East -> room_abandoned_border -> room_outer_ruins
+            page_se.keyboard.press("ArrowDown")
+            page_se.wait_for_function("() => window.__veil.scene === 'hub_service'")
+            if page_se.locator("#btn-hub-rest").is_enabled():
+                page_se.click("#btn-hub-rest")
+            while page_se.evaluate("() => window.__veil.state.inventory.length < 5 && window.__veil.state.silver >= 15"):
+                page_se.click("#btn-hub-buy")
+            page_se.click("#btn-hub-close")
+            page_se.wait_for_function("() => window.__veil.scene === 'play'")
+            for key in ("ArrowUp", "ArrowRight", "ArrowRight", "ArrowRight"):
+                page_se.keyboard.press(key)
+            page_se.wait_for_function("() => window.__veil.state.currentRoomId === 'room_abandoned_border'")
+            for _ in range(45):
+                if page_se.evaluate("() => window.__veil.state.currentRoomId === 'room_outer_ruins'"):
+                    break
+                step_in_abandoned_border_toward(page_se, 9, 4)
+            assert page_se.evaluate("() => window.__veil.state.currentRoomId") == "room_outer_ruins"
+            page_se.wait_for_function("() => window.scrollY <= 1", timeout=5000)
+            assert page_se.locator("#gameplay-view .phase-tag").inner_text().strip() == "v0.6A · 10×10"
+            header_gap_se = page_se.evaluate(
                 """() => {
-                    const s = window.__veil.state.entities.find(e => e.id === 'border_stele_200');
-                    return window.__veil.tileCenter(s.position.x, s.position.y);
+                    const tag = document.querySelector('#gameplay-phase-tag');
+                    const audio = document.querySelector('#btn-toggle-audio');
+                    if (!tag || !audio) return -1;
+                    return audio.getBoundingClientRect().left - tag.getBoundingClientRect().right;
                 }"""
             )
-            assert stele_pt_se is not None
-            page_se.mouse.click(stele_pt_se["x"], stele_pt_se["y"])
-            page_se.wait_for_function("() => window.__veil.inspectedEntityId === 'border_stele_200'")
-            border_after_y = page_se.evaluate(
+            assert header_gap_se >= 4.0, (
+                f"Expected >= 4px clearance between #gameplay-phase-tag and #btn-toggle-audio on 375x667, got {header_gap_se:.1f}px"
+            )
+            canvas_w_ruins_se = page_se.evaluate(
+                "() => document.querySelector('#game-canvas').getBoundingClientRect().width"
+            )
+            assert abs(canvas_w_ruins_se - 220) <= 1.0, (
+                f"Expected 220px (10x22px) canvas on 375x667 in room_outer_ruins, got {canvas_w_ruins_se}"
+            )
+            assert_canvas_rendered(page_se, "outer-ruins-10x10-mobile-375")
+            assert_no_horizontal_overflow(page_se, "outer-ruins-10x10-mobile-375")
+
+            # Place Rune Trap on Mobile 375x667 & verify 0px-shift 1-tap inspect on ruin_rune_tablet (8,7)
+            page_se.click("#btn-wait")
+            assert page_se.locator("#legend-rune").is_visible()
+            ruins_before_y = page_se.evaluate(
                 "() => document.querySelector('#log-section').getBoundingClientRect().top"
             )
-            border_shift = abs(border_after_y - border_before_y)
-            assert border_shift <= 1.0, (
-                f"Stele inspect caused layout shift on 375x667: {border_shift:.2f}px"
+            tablet_pt_se = page_se.evaluate(
+                """() => {
+                    const t = window.__veil.state.entities.find(e => e.id === 'ruin_rune_tablet');
+                    return window.__veil.tileCenter(t.position.x, t.position.y);
+                }"""
             )
-            assert page_se.locator("#inspect-text").inner_text().strip() == "Bia Ghi Án Biên Trấn Cũ"
+            assert tablet_pt_se is not None
+            page_se.mouse.click(tablet_pt_se["x"], tablet_pt_se["y"])
+            page_se.wait_for_function("() => window.__veil.inspectedEntityId === 'ruin_rune_tablet'")
+            ruins_after_y = page_se.evaluate(
+                "() => document.querySelector('#log-section').getBoundingClientRect().top"
+            )
+            ruins_shift = abs(ruins_after_y - ruins_before_y)
+            assert ruins_shift <= 1.0, (
+                f"ruin_rune_tablet inspect caused layout shift on 375x667: {ruins_shift:.2f}px"
+            )
+            assert page_se.locator("#inspect-text").inner_text().strip() == "Phiến Đá Khắc Cổ Ngữ Ngoại Giới"
+            assert_no_horizontal_overflow(page_se, "outer-ruins-tablet-inspect-mobile-375")
+            s16 = EVIDENCE_DIR / "16-outer-ruins-10x10-mobile-375.png"
+            page_se.screenshot(path=str(s16), full_page=False)
+            shots.append(s16.name)
             page_se.click("#btn-inspect-close")
-            s14 = EVIDENCE_DIR / "14-abandoned-border-10x10-mobile-375.png"
-            page_se.screenshot(path=str(s14), full_page=False)
-            shots.append(s14.name)
 
             if errors_se:
                 raise AssertionError(f"Mobile 375x667 browser errors: {errors_se}")

@@ -11,7 +11,11 @@ import {
 } from '../perception/PerceptionService';
 import { CanvasRenderer } from './CanvasRenderer';
 import { SoundService } from './SoundService';
-import { formatBuildCompletionKey, StorageService } from './StorageService';
+import {
+  formatBuildCompletionKey,
+  StorageService,
+  TOTAL_BUILDS_COUNT,
+} from './StorageService';
 import { shouldEnableVeilQaHook } from './veilHook';
 
 const MAX_LOG_LINES = 25;
@@ -91,6 +95,7 @@ export class GameUI {
   private legendBossEl!: HTMLElement;
   private legendTalkableEl!: HTMLElement;
   private legendObjectEl!: HTMLElement;
+  private legendRuneEl!: HTMLElement;
   private inspectCardEl!: HTMLElement;
   private inspectTextEl!: HTMLElement;
   private inspectStatusEl!: HTMLElement;
@@ -205,7 +210,7 @@ export class GameUI {
             <div class="brand-row">
               <div class="brand-heading">
                 <h1 class="game-title">Project VEIL</h1>
-                <span class="phase-tag">v0.5 · 8×8</span>
+                <span class="phase-tag">v0.6A · 8×8</span>
               </div>
               <div class="header-actions">
                 <button
@@ -289,7 +294,7 @@ export class GameUI {
             <div class="brand-row">
               <div class="brand-heading">
                 <span class="game-title">Project VEIL</span>
-                <span id="gameplay-phase-tag" class="phase-tag">v0.5 · 8×8</span>
+                <span id="gameplay-phase-tag" class="phase-tag">v0.6A · 8×8</span>
               </div>
               <div class="header-actions">
                 <button
@@ -349,6 +354,7 @@ export class GameUI {
                   <span id="legend-boss" class="legend-item" hidden><i class="swatch swatch-boss"></i>Boss</span>
                   <span id="legend-talkable" class="legend-item" hidden><i class="swatch swatch-talkable"></i>Giao tiếp</span>
                   <span id="legend-object" class="legend-item" hidden><i class="swatch swatch-object"></i>Bia đá</span>
+                  <span id="legend-rune" class="legend-item" hidden><i class="swatch swatch-rune">✦</i>Bẫy Cổ Ngữ</span>
                   <span class="legend-item"><i class="swatch swatch-item"></i>Vật phẩm</span>
                   <span class="legend-item"><i class="swatch swatch-obstacle"></i>Vật cản</span>
                   <span class="legend-item"><i class="swatch swatch-door">D</i>Cửa</span>
@@ -563,6 +569,7 @@ export class GameUI {
     this.legendBossEl = this.root.querySelector<HTMLElement>('#legend-boss')!;
     this.legendTalkableEl = this.root.querySelector<HTMLElement>('#legend-talkable')!;
     this.legendObjectEl = this.root.querySelector<HTMLElement>('#legend-object')!;
+    this.legendRuneEl = this.root.querySelector<HTMLElement>('#legend-rune')!;
     this.inspectCardEl = this.root.querySelector<HTMLElement>('#inspect-card')!;
     this.inspectTextEl = this.root.querySelector<HTMLElement>('#inspect-text')!;
     this.inspectStatusEl = this.root.querySelector<HTMLElement>('#inspect-status')!;
@@ -671,7 +678,7 @@ export class GameUI {
     ).length;
 
     this.codexTitleEl.textContent = `HỒ SƠ KẾT CỤC (${unlockedCount}/${this.codexDefs.length})`;
-    this.codexBuildsEl.textContent = `Build đã vượt màn: ${meta.completedBuilds.length}/9`;
+    this.codexBuildsEl.textContent = `Build đã vượt màn: ${meta.completedBuilds.length}/${TOTAL_BUILDS_COUNT}`;
 
     this.codexListEl.innerHTML = '';
     for (const def of this.codexDefs) {
@@ -1198,6 +1205,10 @@ export class GameUI {
           nextPinned = ev.targetId;
           break;
         }
+        if (ev.type === 'RUNE_TRAP_TRIGGERED' && isAliveInRoom(ev.entityId)) {
+          nextPinned = ev.entityId;
+          break;
+        }
       }
     }
 
@@ -1475,7 +1486,7 @@ export class GameUI {
       return;
     }
 
-    this.gameplayPhaseTagEl.textContent = `v0.5 · ${packet.roomGridSize}×${packet.roomGridSize}`;
+    this.gameplayPhaseTagEl.textContent = `v0.6A · ${packet.roomGridSize}×${packet.roomGridSize}`;
     this.statusBannerEl.textContent = packet.statusBanner;
     this.roomNameEl.textContent = packet.roomName;
 
@@ -1641,7 +1652,10 @@ export class GameUI {
         btn.type = 'button';
         btn.dataset.hubChoice = option.choice;
         btn.disabled = option.disabled;
-        if (option.choice === 'SUBMIT_RELIC_SHARD') {
+        if (option.choice === 'SUBMIT_PATRON_LETTER') {
+          btn.id = 'btn-hub-submit-letter';
+          btn.className = 'choice-btn choice-hub-submit';
+        } else if (option.choice === 'SUBMIT_RELIC_SHARD') {
           btn.id = 'btn-hub-submit';
           btn.className = 'choice-btn choice-hub-submit';
         } else if (option.choice === 'BUY_RATION') {
@@ -1703,7 +1717,7 @@ export class GameUI {
       ).length;
       this.endingPanelEl.dataset.ending = packet.ending.isTruthEnding ? 'truth' : 'keep';
       this.endingTitleEl.textContent = packet.ending.title;
-      this.endingCodexProgressEl.textContent = `HỒ SƠ KẾT CỤC (${unlockedCount}/${this.codexDefs.length}) · Build đã vượt màn: ${meta.completedBuilds.length}/9`;
+      this.endingCodexProgressEl.textContent = `HỒ SƠ KẾT CỤC (${unlockedCount}/${this.codexDefs.length}) · Build đã vượt màn: ${meta.completedBuilds.length}/${TOTAL_BUILDS_COUNT}`;
       this.endingBodyEl.textContent = packet.ending.body;
     }
 
@@ -1722,6 +1736,7 @@ export class GameUI {
     this.legendBossEl.hidden = !packet.roomVisualSummary.hasHostileBoss;
     this.legendTalkableEl.hidden = !packet.roomVisualSummary.hasPeacefulTalkable;
     this.legendObjectEl.hidden = !packet.roomVisualSummary.hasInteractableObject;
+    this.legendRuneEl.hidden = state.activeRuneTrap?.roomId !== state.currentRoomId;
 
     this.renderInspectAndLegend();
     if (!showEnding) {
@@ -1851,6 +1866,22 @@ export class GameUI {
     this.itemDetailEl.appendChild(descEl);
 
     if (item.isWorldRelic === true && !isLocked) {
+      const actionsWrap = document.createElement('div');
+      actionsWrap.className = 'detail-actions';
+
+      if (item.canInspectRelic === true) {
+        const inspectBtn = document.createElement('button');
+        inspectBtn.id = 'btn-inspect-relic';
+        inspectBtn.type = 'button';
+        inspectBtn.className = 'action-btn action-rune';
+        inspectBtn.textContent =
+          item.inspectActionLabel ?? 'Khảo sát (+5 Tỉnh táo · 0 lượt)';
+        inspectBtn.addEventListener('click', () => {
+          this.performAction({ type: 'INSPECT_RELIC' });
+        });
+        actionsWrap.appendChild(inspectBtn);
+      }
+
       const relicBtn = document.createElement('button');
       relicBtn.id = `btn-use-${item.id}`;
       relicBtn.type = 'button';
@@ -1861,7 +1892,8 @@ export class GameUI {
         if (!item.canUse) return;
         this.performAction({ type: 'USE_ITEM', itemId: item.id });
       });
-      this.itemDetailEl.appendChild(relicBtn);
+      actionsWrap.appendChild(relicBtn);
+      this.itemDetailEl.appendChild(actionsWrap);
       return;
     }
 
@@ -1892,12 +1924,7 @@ export class GameUI {
       this.pendingTimers = this.pendingTimers.filter((id) => id !== timerId);
       if (this.selectedItemId !== item.id) return;
       const latestState = this.engine.getState();
-      const latestItems = this.perception.getDisplayInventory(
-        latestState.inventory,
-        latestState.lucidity,
-        latestState.filterChoice,
-        latestState.selectedRaceId,
-      );
+      const latestItems = this.perception.buildDisplayPacket(latestState, []).inventory;
       const current = latestItems.find((entry) => entry.id === item.id);
       if (current) {
         this.showItemDetail(

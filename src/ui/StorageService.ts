@@ -24,8 +24,20 @@ const VALID_ENDINGS = new Set<CodexEndingKey>([
   'SOVEREIGN_PACT',
 ]);
 
-const VALID_RACES = new Set<RaceId>(['human', 'dark_elf', 'undead_outsider']);
-const VALID_CLASSES = new Set<ClassId>(['brawler', 'iron_vanguard', 'spellblade']);
+const VALID_RACES = new Set<RaceId>([
+  'human',
+  'dark_elf',
+  'undead_outsider',
+  'beastkin',
+]);
+const VALID_CLASSES = new Set<ClassId>([
+  'brawler',
+  'iron_vanguard',
+  'spellblade',
+  'runecaster',
+]);
+
+export const TOTAL_BUILDS_COUNT = VALID_RACES.size * VALID_CLASSES.size;
 
 function createDefaultMeta(): VeilMetaData {
   return {
